@@ -23,6 +23,8 @@
 "brew:jfrog-cli" = "latest" # JFrog Artifactory/Xray CLI
 "brew:kubernetes-cli" = "latest" # kubectl
 "brew:kustomize" = "latest" # Kubernetes config customization
+"brew:podman" = "latest" # Rootless container engine; run `podman machine init` once (never `sudo podman-mac-helper install`: it takes /var/run/docker.sock from OrbStack)
+"brew:podman-compose" = "latest" # `podman compose` runs docker-compose first; PODMAN_COMPOSE_PROVIDER=podman-compose picks this one
 "brew:sops" = "latest" # Encrypted secrets editor (age/KMS), used by Flux
 "brew:kubestellar/tap/kubestellar-deploy" = "latest" # KubeStellar multi-cluster deployment CLI
 "brew:kubestellar/tap/kubestellar-ops" = "latest" # KubeStellar multi-cluster ops CLI
