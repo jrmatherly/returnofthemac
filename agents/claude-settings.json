@@ -137,7 +137,12 @@
       "mcp__rea__stop_adb_app",
       "mcp__rea__uninstall_adb_package",
       "mcp__rea__unload_frida_script",
-      "mcp__snippetslab__create_snippet"
+      "mcp__snippetslab__create_snippet",
+      "mcp__tableplus__execute_query",
+      "mcp__tableplus__metrics_board_apply",
+      "mcp__tableplus__metrics_board_arrange",
+      "mcp__tableplus__metrics_board_create",
+      "mcp__tableplus__metrics_board_run"
     ],
     "defaultMode": "auto",
     "additionalDirectories": []
