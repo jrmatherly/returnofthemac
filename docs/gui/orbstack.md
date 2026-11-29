@@ -15,6 +15,15 @@
 - **Compose:** `docker compose` (`dc`) works as usual
 - **Domains:** each container gets `container-name.orb.local`, and each Compose service gets `service.project.orb.local`. HTTPS works with no setup, and you don't need port numbers for web services
 
+## Podman beside OrbStack
+
+The same file installs the `podman` and `podman-compose` formulae for projects that deploy with Podman. OrbStack stays the Docker engine.
+
+- **Machine:** Podman needs its own Linux VM, and setup does not create one. Run `podman machine init` once, then `podman machine start` when you need it and `podman machine stop` afterwards. Machines are rootless unless you pass `--rootful`
+- **Docker socket:** never run `sudo podman-mac-helper install`. The formula ships the helper, and it would point `/var/run/docker.sock` at Podman instead of OrbStack
+- **Compose:** `podman compose` runs `docker-compose` when both providers are installed, as here. Set `PODMAN_COMPOSE_PROVIDER=podman-compose` to use `podman-compose` instead
+- **Removal:** switching the `kubernetes` module off leaves the VM in place. Run `podman machine rm` before you prune the formula
+
 ## CLI (`orb` = `orbctl`)
 
 - **`orb`:** open a shell in the default Linux machine
@@ -46,3 +55,4 @@
 - https://docs.orbstack.dev/machines/
 - https://docs.orbstack.dev/machines/ssh
 - Installed OrbStack 2.2.5: `orb --help`, `orbctl --help`, `~/.orbstack/shell/init.zsh`, `~/.orbstack/ssh/config`
+- Installed podman 6.2.1: `man podman-compose`, `podman machine --help`, `podman machine init --help`, `podman-mac-helper --help`
