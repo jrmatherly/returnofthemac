@@ -227,7 +227,7 @@ desc = "CodeRabbit's hosted MCP server (https://mcp.coderabbit.ai/, HTTP with OA
 desc = "The user's local SnippetsLab library via the app's `lab mcp` helper. Read tools are allowed; create_snippet asks."
 tools = "search_snippets, get_snippet, list_filters"
 [mcp.tableplus]
-desc = "The databases saved in TablePlus (Setapp, so not a mise package; added by the app's own \"Add to Claude Code\" button, never by setup). Needs the app running with its MCP server on. execute_query and the metrics board write tools ask."
+desc = "The databases saved in TablePlus (Setapp, so not a mise package; added by the app's own \"Add to Claude Code\" button, never by setup). Needs the app's MCP server enabled (Settings > MCP). execute_query and the metrics board write tools ask."
 tools = "list_connections, open_connection, list_tables, describe_table, execute_read_query, execute_query"
 [mcp.scrapling]
 desc = "Scrapling web scraping (uv tool): plain HTTP with browser fingerprints, Chromium fetches, and a stealth browser that bypasses Cloudflare Turnstile; sessions, bulk fetches, screenshots. Pass a CSS selector to send only the matching elements to the model."
