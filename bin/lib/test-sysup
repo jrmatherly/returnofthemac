@@ -55,6 +55,11 @@ esac'
 # sysup must never reach Homebrew or VS Code; these log a call so a test can say so
 stub brew 'echo "brew $*" >> "$STATE/forbidden.log"; exit 1'
 stub code 'echo "code $*" >> "$STATE/forbidden.log"; exit 1'
+stub bat 'case "$1 $2" in
+"--list-themes "*) [ ! -e "$STATE/bat-stale" ] ;;
+"cache --build") rm -f "$STATE/bat-stale"; echo rebuilt ;;
+"--version "*) echo "bat 0.27.0" ;;
+esac'
 stub gh '[ "$1 $2" = "auth token" ] && echo tok'
 # read, not $(cat << EOF): bash 3.2 cannot parse a case inside a command substitution
 IFS= read -r -d '' mise_stub << 'EOF' || true
@@ -265,6 +270,7 @@ check_true "cache: the wait is bounded" [ "$(cat "$STATE/lock-timeout")" = 10 ]
 check_true "up to date: nothing for mise prune" has '^✔ mise prune +nothing unused$'
 check_true "up to date: no changed, notice or failed line" lacks '^ *[↻●✖]'
 check_true "no Homebrew prefix: the cleanup step does not appear" lacks 'packages cleanup'
+check_true "up to date: a bat cache that loads gets no step" lacks 'bat cache'
 check_true "plugins: every fetch is told to use HTTPS for github.com" [ "$(sort -u "$STATE/plugin-git.log")" = '0|1|url.https://github.com/.insteadOf|git@github.com:' ]
 rm -rf "$DOTFILES/logs"
 printf '{"plugins":{}}' > "$CLAUDE_CONFIG_DIR/plugins/installed_plugins.json"
@@ -291,7 +297,7 @@ check_true "under HOME: the log path is the ~/ form" has '^Logging to ~/dotfiles
 rm -rf "$DOTFILES/logs"
 mkdir -p "$STATE/installs/node/24.0.0" "$STATE/installs/aspire/13.6.0"
 head -c 2048 /dev/zero > "$STATE/installs/node/24.0.0/bin"
-touch "$STATE/catalog-lint" "$STATE/gcloud" "$STATE/settings" "$STATE/skills" "$STATE/hindsight-change" "$STATE/snippetslab" "$STATE/prune" "$STATE/pull" "$STATE/pkg" "$STATE/mise-newer" "$STATE/mise" "$STATE/uv-fails" "$STATE/plugin" "$STATE/config" "$STATE/claude-fails" "$STATE/hindsight-newer" "$STATE/hindsight-warns" "$STATE/rea" "$STATE/catalog-delta" "$STATE/cache-stale"
+touch "$STATE/catalog-lint" "$STATE/gcloud" "$STATE/settings" "$STATE/skills" "$STATE/hindsight-change" "$STATE/snippetslab" "$STATE/prune" "$STATE/pull" "$STATE/pkg" "$STATE/mise-newer" "$STATE/mise" "$STATE/uv-fails" "$STATE/plugin" "$STATE/config" "$STATE/claude-fails" "$STATE/hindsight-newer" "$STATE/hindsight-warns" "$STATE/rea" "$STATE/catalog-delta" "$STATE/cache-stale" "$STATE/bat-stale"
 uv_envs
 mkdir -p "$CLAUDE_CONFIG_DIR/skills"
 ln -s /nonexistent "$CLAUDE_CONFIG_DIR/skills/reverse-engineer-anything"
@@ -307,6 +313,7 @@ check_true "changes: skills that changed upstream named" has '^● agent skills 
 check_true "changes: Hindsight hooks change seen" has '^↻ Hindsight memory +hooks, runtime or daemon environment updated$'
 check_true "cache: a prune that removed entries is a change" has '^↻ uv cache +pruned 25 entries$'
 [ ! -x /Applications/SnippetsLab.app/Contents/Helpers/lab ] || check_true "changes: SnippetsLab change seen" has '^↻ SnippetsLab skill +updated from SnippetsLab$'
+check_true "changes: a bat cache the new bat refuses is rebuilt" has '^↻ bat cache +rebuilt for bat 0\.27\.0$'
 check_true "changes: no upgrading line off a terminal" lacks 'upgrading'
 check_true "changes: dropped retired rules are reported" has '^↻ Claude settings +dropped retired permission rules$'
 check_true "changes: a further edit to dirty config is a change" has '^↻ Claude config +tracked Claude config changed$'

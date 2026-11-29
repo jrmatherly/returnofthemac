@@ -426,6 +426,19 @@ else
   fi
 fi
 
+# A bat upgrade leaves a theme cache the new version refuses, and every bat
+# call then fails, `help` with it. `bat --version` works either way, so the
+# probe is a command that loads the cache
+if command -v bat > /dev/null && ! bat --list-themes > /dev/null 2>&1; then
+  step "bat cache"
+  if capture bat cache --build; then
+    status changed "bat cache" "rebuilt for $(bat --version)"
+  else
+    status fail "bat cache" "run: bat cache --build"
+    show
+  fi
+fi
+
 # What the upgrade left not installed. A package config.local.toml declares
 # absent is absent or unexpectedly_installed, and neither is a notice. A
 # manager that isn't available (no code on PATH yet) reports every package
