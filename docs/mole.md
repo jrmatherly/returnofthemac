@@ -1,6 +1,6 @@
 # Mole (`mo`)
 
-Mole is a Mac cleaner and maintenance tool, the `brew:mole` package in `tilde/.config/mise/conf.d/60-rotm-media.toml` (the `media` module). mise installs it and this setup has no `brew` command, so wherever this page says Mole calls `brew`, that branch does nothing on a Mac without Homebrew. This page says what each command does on a Mac set up from this repo, which of them to use, and how its config is tracked. It was checked against Mole 1.64.0, and the whitelist section again against 1.71.0. Source citations are relative to the install, `/opt/homebrew/opt/mole/libexec`.
+Mole is a Mac cleaner and maintenance tool, the `brew:mole` package in `tilde/.config/mise/conf.d/60-rotm-media.toml` (the `media` module). mise installs it and this setup has no `brew` command, so wherever this page says Mole calls `brew`, that branch does nothing on a Mac without Homebrew. This page says what each command does on a Mac set up from this repo, which of them to use, and how its config is tracked. It was checked against Mole 1.64.0, and the whitelist section, npm and Docker again against 1.75.0. Source citations are relative to the install, `/opt/homebrew/opt/mole/libexec`.
 
 ## Summary
 
@@ -53,7 +53,8 @@ A dry-run writes its full file list to `~/.config/mole/clean-list.txt`.
 
 These are safe to clear. Expect slower first runs afterwards.
 
-- **npm.** Runs `npm cache clean --force`. It would also delete every entry under `~/.npm/_npx` (`clean_dev_npm`, `lib/clean/dev.sh`), but the tracked whitelist protects that folder: Claude Code plugin MCP servers such as chrome-devtools launch through `npx`, and a clean that runs while a session is live can leave an entry with its `package.json` gone. npx then treats it as installed and fails with ENOENT until the entry is removed by hand (`rm -rf ~/.npm/_npx/<hash>`).
+- **npm.** Runs `npm cache clean --force`, then sweeps `~/.npm/_cacache`, `_logs` and `_prebuilds`. It leaves `~/.npm/_npx` alone (`clean_dev_npm`, `lib/clean/dev.sh`), which Claude Code plugin MCP servers such as chrome-devtools run from, so the whitelist needs no line for it.
+- **Docker.** With a local engine already running (OrbStack here), runs `docker builder prune -f --filter until=168h`, which drops build cache unused for 7 days, and `docker image prune -f`, which drops dangling images (`clean_docker_unused_data`, `lib/clean/dev.sh`). Also deletes `~/.docker/buildx/cache`. To turn the prune off, add `~/Library/Containers/com.docker.docker/Data` to the whitelist; Mole reads that path as the switch even when the folder doesn't exist.
 - **pnpm.** Runs `pnpm store prune`, which removes unreferenced packages only. Skipped while pnpm runs. Also sweeps `~/Library/Caches/pnpm`.
 - **mise.** Runs `mise cache clear` on `~/Library/Caches/mise`. Installs under `~/.local/share/mise/installs` are report-only (`lib/clean/user.sh`).
 - **uv.** Runs `uv cache prune`, which removes only dangling entries. Nothing in `lib/clean` references `~/.local/share/uv/tools`.
@@ -87,7 +88,7 @@ These are safe to clear. Expect slower first runs afterwards.
 ### Protected
 
 - **Playwright Chromium.** `~/Library/Caches/ms-playwright*` holds Scrapling's Chromium. It's hard-protected (`lib/core/app_protection.sh`) and also in the whitelist.
-- **Docker and OrbStack.** Report-only. Only `~/.docker/buildx/cache` is deleted.
+- **Docker and OrbStack data.** Containers, volumes, tagged images and OrbStack's disk are report-only. Build cache and dangling images are pruned (see Docker above).
 - **Apple and app data.** iCloud (`Mobile Documents`), `~/Library/Mail`, 1Password, keychains, SSH and GPG paths.
 - **Dotfolders.** `.codegraph/`, `.serena/`, `.claude/` and `private/` match no clean or purge target.
 - **Tools without an app bundle.** Serena, CodeGraph and REA are safe. The leftovers step only looks at reverse-DNS names (`com.*`, `org.*`, `net.*`, `io.*`) in `~/Library/Caches` and `~/Library/Logs` (`lib/clean/apps.sh`).
@@ -108,7 +109,7 @@ Mole reads two config files at fixed paths, `~/.config/mole/whitelist` and `~/.c
 | `mole/whitelist.local` | `~/.config/mole/whitelist`, in place of the shared file | No, gitignored |
 | `mole/whitelist_optimize.local` | `~/.config/mole/whitelist_optimize`, in place of the shared file | No, gitignored |
 
-A `.local` file replaces the shared one; nothing is merged. Start one as a copy of the shared file and add the Mac's own lines. A `.local` is not picked up by itself. Add its entry to `tilde/.config/mise/config.local.toml` (gitignored, so it stays on this Mac) and run `mise dotfiles apply`: the local entry replaces the tracked one, and the link is repointed without asking. Delete the entry and apply again to go back. A real file at the destination stops the apply, so on an installed copy delete the seeded file (below) before a `config.local.toml` entry can link in its place.
+A `.local` file replaces the shared one; nothing is merged. Start one as a copy of the shared file and add the Mac's own lines. A `.local` is not picked up by itself. Add its entry to `tilde/.config/mise/config.local.toml` (gitignored, so it stays on this Mac) and run `mise dotfiles apply`: the local entry replaces the tracked one, and the link is repointed without asking. Delete the entry and apply again to go back. On an installed copy, keep the `.local` outside mise's checkout, for example `~/.config/mole/whitelist.local`, and name that path as the entry's `source`. A real file at the destination stops the apply, so on an installed copy delete the seeded file (below) before a `config.local.toml` entry can link in its place.
 
 In a clone, edit the files in the repo. Mole's own editors (`mo clean --whitelist`, `mo optimize --whitelist`) rewrite the file through the link, which drops its comments.
 
@@ -121,12 +122,12 @@ A Mac installed before 2026-11-16 still has the two links into the copy, and mis
 How the file works:
 
 - Once it exists, it replaces Mole's 16 built-in optional patterns (`DEFAULT_WHITELIST_PATTERNS`, `lib/core/base.sh`).
-- Seven hard-coded safety entries (Spotlight, FontRegistry, CloudKit and others) always merge back in (`lib/core/base.sh`).
+- Eleven hard-coded safety entries always merge back in (`SAFETY_WHITELIST_PATTERNS`, `lib/core/base.sh`): `FINDER_METADATA`, FontRegistry, Spotlight (two spellings), CloudKit, kitty, Poetry virtualenvs, R's `renv`, `pnpm/dlx`, `llama.cpp` and Buzz.
 - One absolute path or glob per line. `~`, `$HOME` and `${HOME}` are expanded. `#` starts a comment only at the start of a line.
 - `*` also matches `/`.
 - `mo purge` reads this file too (`bin/purge.sh`).
 
-The shared `mole/whitelist` keeps four of the optional defaults (Playwright, iCloud, Finder's cache and `FINDER_METADATA`) and adds the Go module cache, `~/go/pkg/mod/*`, since every Go repo needs its sources offline, and the npx cache, `~/.npm/_npx/*`, which Claude Code plugin MCP servers run from (see npm above). A dry-run with it reports a "core + 2 custom patterns active" count, "Go module cache · would skip (whitelist)" and "npm cache · would skip (whitelist)". That last line is Mole's parent rule (`is_path_whitelisted`, `lib/core/app_protection.sh`): a pattern under `~/.npm` also protects `~/.npm` itself, so the `npm cache clean --force` step is skipped. The "npm cache directory" (`_cacache`), "npm logs" and "npm prebuilds" sweeps still run. The npx entries are skipped without a row of their own, so the whitelist costs only those entries.
+The shared `mole/whitelist` keeps four of the optional defaults (Playwright, iCloud, Finder's cache and `FINDER_METADATA`) and adds the Go module cache, `~/go/pkg/mod/*`, since every Go repo needs its sources offline. A dry-run with it reports a "14 core + 1 custom patterns active" count and "Go module cache · would skip (whitelist)". A pattern also protects its parent folders (`is_path_whitelisted`, `lib/core/app_protection.sh`), so a line under a tool's cache folder turns off that tool's own clean command as well.
 
 The defaults left out cover Camoufox, Cypress, Gradle, Ollama, Surge, R, JetBrains and tealdeer.
 
@@ -179,7 +180,7 @@ The repo's `bin/` is a target name, but git tracks it, so it's safe.
    - Run `go clean -cache` yourself, or raise the timeout for one run. Raising it applies to every owner command, `brew cleanup` included.
 4. **The space estimate undercounts.**
    - Caches cleaned through their owner tool (npm, pnpm, uv, Go, mise, bun, pip) show "would clean" with no size.
-   - Docker and OrbStack show as "review" rows.
+   - Docker's prune shows "would prune" with no size, and Docker and OrbStack data show as "review" rows.
    - Check the big ones with `du` before trusting the total.
 5. **Memory pressure is out of scope.** `mo optimize` diagnostics report swap and busy processes, but no task frees memory. Restart the process that holds it.
 6. **First-run prompts and network use.**
