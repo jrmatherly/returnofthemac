@@ -388,8 +388,15 @@ if [ -d "${HOMEBREW_PREFIX:-/opt/homebrew}/Cellar" ]; then
     if [ "$(tail -n 1 <<< "$out")" = "nothing superseded" ]; then
       status ok "packages cleanup" "nothing superseded"
     elif [ -n "$kegs" ]; then
+      # Links in one directory share a row: a docs folder of generated names
+      # (freetds ships 2,800) would otherwise fill the summary
       status changed "packages cleanup" "$(plural "$kegs" "old version") removed, $(plural $((repointed + removed)) link) fixed" \
-        "$(sed -nE $'s#^remove  Cellar/([^/]+)/(.*)#removed\t\\1 \\2#p; s#^repoint (.*) -> .*#repointed\t\\1#p; s#^unlink  (.*)#unlinked\t\\1#p' <<< "$out")"
+        "$(sed -nE $'s#^remove  Cellar/([^/]+)/(.*)#removed\t\\1 \\2#p; s#^repoint (.*) -> .*#repointed\t\\1#p; s#^unlink  (.*)#unlinked\t\\1#p' <<< "$out" \
+          | awk -F '\t' '
+            { dir = $2; key = ($1 != "removed" && sub(/\/[^\/]*$/, "/", dir)) ? $1 FS dir : $0 }
+            !(key in count) { order[++n] = key; first[key] = $0 }
+            { count[key]++ }
+            END { for (i = 1; i <= n; i++) print (count[order[i]] > 1 ? order[i] " (" count[order[i]] " links)" : first[order[i]]) }')"
     else
       status notice "packages cleanup" "unrecognized output; see the log"
     fi

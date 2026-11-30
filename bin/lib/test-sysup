@@ -623,12 +623,20 @@ check_true "kegs: it runs before the upgrade" grep -q 'packages cleanup.*package
 rm -rf "$DOTFILES/logs"
 mkdir -p "$HOMEBREW_PREFIX/Cellar/foo/1.0/lib" "$HOMEBREW_PREFIX/Cellar/foo/2.0/lib"
 touch "$HOMEBREW_PREFIX/Cellar/foo/1.0/lib/a" "$HOMEBREW_PREFIX/Cellar/foo/1.0/lib/b" "$HOMEBREW_PREFIX/Cellar/foo/2.0/lib/a"
+# … and two to drop in one directory, which share a summary row
+mkdir -p "$HOMEBREW_PREFIX/Cellar/foo/1.0/share/doc" "$HOMEBREW_PREFIX/share/doc"
+for f in x y; do
+  touch "$HOMEBREW_PREFIX/Cellar/foo/1.0/share/doc/$f"
+  ln -s "../../Cellar/foo/1.0/share/doc/$f" "$HOMEBREW_PREFIX/share/doc/$f"
+done
 touch -t 202601010000 "$HOMEBREW_PREFIX/Cellar/foo/1.0"
 ln -s ../Cellar/foo/2.0 "$HOMEBREW_PREFIX/opt/foo"
 ln -s ../Cellar/foo/1.0/lib/a "$HOMEBREW_PREFIX/lib/a"
 ln -s ../Cellar/foo/1.0/lib/b "$HOMEBREW_PREFIX/lib/b"
 run
-check_true "kegs: a removal is a changed line with both counts" has '^↻ packages cleanup +1 old version removed, 2 links fixed$'
+check_true "kegs: a removal is a changed line with both counts" has '^↻ packages cleanup +1 old version removed, 4 links fixed$'
+check_true "kegs: links in one directory share a row" once '^    unlinked +share/doc/ \(2 links\)$'
+check_true "kegs: … and are not listed one by one" lacks '^    unlinked +share/doc/x'
 check_true "kegs: the summary names the removed version, once" once '^    removed +foo 1\.0$'
 check_true "kegs: … the repointed link" once '^    repointed +lib/a$'
 check_true "kegs: … and the removed link" once '^    unlinked +lib/b$'
