@@ -164,6 +164,8 @@ esac
 EOF
 stub sudo 'echo "$*" >> "$STATE/sudo.log"; echo "sudo $*" >> "$STATE/order.log"'
 stub xcode-select '[ ! -e "$STATE/no-clt" ]'
+# 25 GiB free unless a case writes free-kb: the host's own disk must not decide a result
+stub df 'echo "Filesystem 1024-blocks Used Available Capacity Mounted on"; echo "/dev/disk3s1 994662584 1 $(cat "$STATE/free-kb" 2> /dev/null || echo 26214405) 1% /"'
 stub curl 'echo "$*" >> "$STATE/curl.log"; echo "mkdir -p \"\$HOME/.local/bin\" && cp \"$STATE/mise-stub\" \"\$HOME/.local/bin/mise\""'
 
 check_true() {
@@ -969,7 +971,6 @@ for case in "25:✔:32" "15:●:33" "5:●:31"; do
     stub gh "$signed_in"
     echo $((gib * 1048576 + 5)) > "$STATE/free-kb"
   }
-  stub df 'echo "Filesystem 1024-blocks Used Available Capacity Mounted on"; echo "/dev/disk3s1 994662584 1 $(cat "$STATE/free-kb") 1% /"'
   run
   check_true "free space, $gib GiB: a $mark line" has "^$mark free space +$gib GiB free on /$"
   check_true "free space, $gib GiB: said once while it does not drop" [ "$(count 'free space')" = 1 ]
@@ -982,7 +983,6 @@ for case in "25:✔:32" "15:●:33" "5:●:31"; do
     check_true "free space, $gib GiB: a notice at the end" has "^  .*●.* Only $gib GiB free on /"
   fi
 done
-rm "$tmp/bin/df"
 
 # rotm update hands over what its fetch printed
 prepare() { stub gh "$signed_in"; }
