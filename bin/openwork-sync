@@ -32,14 +32,25 @@ command -v jq > /dev/null || {
 changes=0
 warn() { echo "openwork-sync: $*" >&2; }
 
+# An unreadable input would read as "nothing installed" and prune every skill
+# or server, so stop before changing anything.
+jq -e . "$registry" > /dev/null 2>&1 || {
+  echo "openwork-sync: cannot read $registry" >&2
+  exit 1
+}
+if [ -e "$claude_json" ] && ! jq -e . "$claude_json" > /dev/null 2>&1; then
+  echo "openwork-sync: cannot read $claude_json" >&2
+  exit 1
+fi
+
 # Skills. A real folder per skill, holding a link to each file of the plugin's
 # skill: OpenWork's Library lists only real folders, and the engine then
 # resolves the skill's references/ and ../<sibling>/ paths inside this tree.
 mkdir -p "$skills_dir"
 want=$'\n'
-while read -r id; do
+while read -r id || [ -n "$id" ]; do
   case "$id" in '' | '#'*) continue ;; esac
-  root=$(jq -r --arg id "$id" '.plugins[$id] // [] | map(select(.scope == "user")) | .[0].installPath // empty' "$registry" 2> /dev/null || true)
+  root=$(jq -r --arg id "$id" '.plugins[$id] // [] | map(select(.scope == "user")) | .[0].installPath // empty' "$registry")
   if [ -z "$root" ] || [ ! -d "$root/skills" ]; then
     warn "$id is not installed for this user, skipped"
     continue
@@ -52,8 +63,12 @@ while read -r id; do
     # so a user skill of the same name (Claude Code keeps both) stays the one used.
     [ -e "$HOME/.claude/skills/$name" ] || [ -e "$HOME/.agents/skills/$name" ] && continue
     dest="$skills_dir/$name"
+    if [[ "$want" == *$'\n'"$name"$'\n'* ]]; then
+      warn "$id's $name has the name of a skill already linked, skipped"
+      continue
+    fi
     want+="$name"$'\n'
-    if [ -e "$dest" ] && [ ! -f "$dest/$marker" ]; then
+    if { [ -e "$dest" ] || [ -L "$dest" ]; } && [ ! -f "$dest/$marker" ]; then
       warn "$dest exists and is not ours, skipped $id's $name"
       continue
     fi
@@ -66,9 +81,9 @@ while read -r id; do
       ln -s "$entry" "$link"
       changes=$((changes + 1))
     done
-    # files the new plugin version dropped
+    # files the new plugin version dropped, even while the old version is on disk
     for link in "$dest"/*; do
-      if [ -L "$link" ] && [ ! -e "$link" ]; then
+      if [ -L "$link" ] && [[ "$(readlink "$link")" != "$src"* ]]; then
         rm "$link"
         changes=$((changes + 1))
       fi
@@ -84,21 +99,23 @@ for dest in "$skills_dir"/*/; do
   changes=$((changes + 1))
 done
 
-# MCP servers and instructions. A server whose env names, args or URL look
-# like a secret stays out, and the file is owner-only (it sits in $HOME).
+# MCP servers and instructions. A server whose env names, args, env values or
+# URL look like a secret (a name, or user:password@ in a URL) stays out, and the file is owner-only (it sits in $HOME).
 # Bare commands become absolute paths because an app launched from Finder
 # has no mise PATH.
 if [ -e "$jsonc" ] && [ "$(head -n 1 "$jsonc")" != "$banner" ]; then
   warn "$jsonc was not written by openwork-sync, left as is"
 else
-  servers=$(jq -c --argjson skip "$skip_servers" --arg secret 'TOKEN|KEY|SECRET|PASSWORD|SESSION|AUTH|CREDENTIAL|BEARER|(^|_)PAT($|_)' '
+  servers='{}'
+  [ ! -e "$claude_json" ] || servers=$(jq -c --argjson skip "$skip_servers" --arg secret 'TOKEN|KEY|SECRET|PASSWORD|SESSION|AUTH|CREDENTIAL|BEARER|(^|_)PAT($|_)' '
     .mcpServers // {} | to_entries
     | map(select((.key as $k | $skip | index($k) | not)
       and ((.value.env // {}) | keys | any(test($secret; "i")) | not)
-      and ((.value.args // []) | map(tostring) | any(test($secret; "i")) | not)
-      and ((.value.url // "") | test("[?@]") | not)
+      and ((.value.args // []) | map(tostring) | any(test($secret; "i") or test("://[^/]*:[^/]*@")) | not)
+      and ((.value.env // {}) | map(tostring) | any(test("://[^/]*:[^/]*@")) | not)
+      and ((.value.url // "") | tostring | test("[?@]") | not)
       and ((.value.headers // {}) | length == 0)))
-    | from_entries' "$claude_json" 2> /dev/null || echo '{}')
+    | from_entries' "$claude_json")
   mcp='{}'
   while IFS=$'\t' read -r name entry; do
     case "$(jq -r '.type // "stdio"' <<< "$entry")" in
@@ -115,7 +132,7 @@ else
         # Serena has no OpenCode context; ide assumes the client has its own file and shell tools.
         mcp=$(jq -c --arg n "$name" --arg c "$cmd" --argjson e "$entry" '
           .[$n] = {type: "local",
-            command: ([$c] + (($e.args // []) | map(if . == "claude-code" then "ide" else . end))),
+            command: ([$c] + (($e.args // []) | if ($c | endswith("/serena")) then map(if . == "claude-code" then "ide" else . end) else . end)),
             environment: ($e.env // {})}' <<< "$mcp")
         ;;
     esac

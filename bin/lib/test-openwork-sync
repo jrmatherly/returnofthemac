@@ -25,7 +25,7 @@ fail() {
 
 home="$tmp/home" dots="$tmp/dots"
 mkdir -p "$home/.claude/plugins" "$dots/agents" "$tmp/bin"
-printf '# comment\njstack@jrmatherly-skills\nmissing@nowhere\n' > "$dots/agents/openwork-plugins.txt"
+printf '# comment\nmissing@nowhere\njstack@jrmatherly-skills\ndup@market' > "$dots/agents/openwork-plugins.txt"
 printf '#!/bin/sh\n' > "$tmp/bin/serena" && chmod +x "$tmp/bin/serena"
 
 # A plugin version: two skills, one with a references/ folder
@@ -35,7 +35,9 @@ version() {
   echo "j-mode $1" > "$v/skills/j-mode/SKILL.md"
   echo "how $1" > "$v/skills/how/SKILL.md"
   echo "ref" > "$v/skills/j-mode/references/a.md"
-  printf '{"plugins":{"jstack@jrmatherly-skills":[{"scope":"user","installPath":"%s"}]}}' "$v" > "$home/.claude/plugins/installed_plugins.json"
+  echo "old" > "$v/skills/j-mode/extra.md"
+  mkdir -p "$tmp/cache/dup/skills/how" && echo "dup how" > "$tmp/cache/dup/skills/how/SKILL.md"
+  printf '{"plugins":{"jstack@jrmatherly-skills":[{"scope":"user","installPath":"%s"}],"dup@market":[{"scope":"user","installPath":"%s"}]}}' "$v" "$tmp/cache/dup" > "$home/.claude/plugins/installed_plugins.json"
 }
 cat > "$home/.claude.json" << 'EOF'
 {"mcpServers": {
@@ -43,6 +45,9 @@ cat > "$home/.claude.json" << 'EOF'
   "serena": {"command": "serena", "args": ["start-mcp-server", "--context", "claude-code"]},
   "tokened": {"command": "/x/t", "env": {"MY_ACCESS_TOKEN": "s3cret"}},
   "argkey": {"command": "/x/a", "args": ["--api-key", "s3cret"]},
+  "dburl": {"command": "/x/d", "args": ["postgres://u:s3cret@h/db"]},
+  "dbenv": {"command": "/x/e", "env": {"DATABASE_URL": "postgres://u:s3cret@h/db"}},
+  "other": {"command": "/x/o", "args": ["--context", "claude-code"]},
   "queried": {"type": "http", "url": "https://x.example/mcp?token=s3cret"},
   "hindsight": {"command": "/x/h", "env": {"HINDSIGHT_MCP_HARNESS": "claude-code"}},
   "gone": {"command": "no-such-command-xyz"}
@@ -58,7 +63,9 @@ mkdir -p "$tmp/cache/jstack/v1/skills/reflect" "$home/.claude/skills/reflect"
 echo plugin > "$tmp/cache/jstack/v1/skills/reflect/SKILL.md"
 mkdir -p "$skills/mine" && echo hand > "$skills/mine/SKILL.md"
 out=$(sync) || fail "first run exited non-zero"
-[[ "$out" == "OpenWork updated (2 skills, 2 MCP servers)" ]] || fail "first run said: $out"
+[[ "$out" == "OpenWork updated (2 skills, 3 MCP servers)" ]] || fail "first run said: $out"
+grep -q "has the name of a skill already linked" "$tmp/err" || fail "a duplicate skill name was not reported"
+[ "$(cat "$skills/how/SKILL.md")" = "how v1" ] || fail "a duplicate skill name replaced the first plugin's skill"
 grep -q 'missing@nowhere is not installed' "$tmp/err" || fail "an uninstalled plugin was not reported"
 grep -q 'no-such-command-xyz is not on PATH' "$tmp/err" || fail "an unresolvable command was not reported"
 [ -d "$skills/j-mode" ] && [ ! -L "$skills/j-mode" ] || fail "j-mode is not a real folder (the Library skips links)"
@@ -70,21 +77,25 @@ grep -q 'no-such-command-xyz is not on PATH' "$tmp/err" || fail "an unresolvable
 json=$(sed 1d "$home/opencode.jsonc")
 jq -e '.mcp.docs == {type: "remote", url: "https://example.test/mcp"}' <<< "$json" > /dev/null || fail "http server not mapped to remote"
 jq -e --arg c "$tmp/bin/serena" '.mcp.serena.command == [$c, "start-mcp-server", "--context", "ide"]' <<< "$json" > /dev/null || fail "serena: bare command not resolved or context not ide"
-jq -e '.mcp | has("tokened") or has("hindsight") or has("argkey") or has("queried") | not' <<< "$json" > /dev/null || fail "a secret-carrying or skipped server was written"
+jq -e '.mcp | has("tokened") or has("hindsight") or has("argkey") or has("queried") or has("dburl") or has("dbenv") | not' <<< "$json" > /dev/null || fail "a secret-carrying or skipped server was written"
 [ "$(stat -f %Lp "$home/opencode.jsonc")" = 600 ] || fail "opencode.jsonc is not owner-only"
 ! grep -q s3cret "$home/opencode.jsonc" || fail "a secret reached opencode.jsonc"
+jq -e '.mcp.other.command == ["/x/o", "--context", "claude-code"]' <<< "$json" > /dev/null || fail "the ide rewrite reached a server other than Serena"
 jq -e --arg i "$dots/agents/instructions.md" '.instructions == [$i]' <<< "$json" > /dev/null || fail "instructions not set"
 jq -e --arg p "$home/.hindsight/coding-agents" '.plugin == [$p]' <<< "$json" > /dev/null || fail "the Hindsight plugin is not loaded"
 
-[ "$(sync)" = "OpenWork unchanged (2 skills, 2 MCP servers)" ] || fail "a second run was not idempotent"
+[ "$(sync)" = "OpenWork unchanged (2 skills, 3 MCP servers)" ] || fail "a second run was not idempotent"
 
 # A plugin update moves the folder and drops a skill
 version v2
-rm -rf "$tmp/cache/jstack/v2/skills/how"
+rm -rf "$tmp/cache/jstack/v2/skills/how" "$tmp/cache/jstack/v2/skills/j-mode/extra.md"
+rm -rf "$tmp/cache/dup"
 out=$(sync)
-[[ "$out" == "OpenWork updated (1 skills, 2 MCP servers)" ]] || fail "update run said: $out"
+[[ "$out" == "OpenWork updated (1 skills, 3 MCP servers)" ]] || fail "update run said: $out"
 [ "$(cat "$skills/j-mode/SKILL.md")" = "j-mode v2" ] || fail "SKILL.md does not follow the new version"
 [ ! -e "$skills/how" ] || fail "a skill the plugin dropped was kept"
+[ ! -L "$skills/j-mode/extra.md" ] || fail "a file the new version dropped still links to the old one"
+[ "$(readlink "$skills/j-mode/references")" = "$tmp/cache/jstack/v2/skills/j-mode/references" ] || fail "references/ does not follow the new version"
 [ -d "$skills/mine" ] || fail "a hand-made skill was pruned"
 
 # A hand-written opencode.jsonc is never overwritten
@@ -92,5 +103,20 @@ echo '{"mcp": {}}' > "$home/opencode.jsonc"
 sync > /dev/null
 [ "$(cat "$home/opencode.jsonc")" = '{"mcp": {}}' ] || fail "a foreign opencode.jsonc was overwritten"
 grep -q 'not written by openwork-sync' "$tmp/err" || fail "a foreign opencode.jsonc was not reported"
+
+# Unreadable input stops the run before anything changes
+before=$(ls -R "$skills"; cat "$home/opencode.jsonc")
+echo '{"mcpServers": ' > "$home/.claude.json"
+! sync > /dev/null || fail "a malformed ~/.claude.json did not fail the run"
+echo 'not json' > "$home/.claude/plugins/installed_plugins.json"
+! sync > /dev/null || fail "a malformed plugin registry did not fail the run"
+[ "$(ls -R "$skills"; cat "$home/opencode.jsonc")" = "$before" ] || fail "a failed read changed skills or opencode.jsonc"
+
+# A dangling link at a skill path is not ours to replace
+version v3
+echo '{}' > "$home/.claude.json"
+ln -s "$tmp/nowhere" "$skills/how"
+sync > /dev/null || fail "a dangling link at a skill path stopped the run"
+[ -L "$skills/how" ] || fail "a dangling link at a skill path was replaced"
 
 echo "openwork-sync: all checks passed"
