@@ -19,7 +19,7 @@
     "avif": "^0.6.0"
   },
   "devDependencies": {
-    "@ampcode/plugin": "0.0.0-20261121001209-g52ff7e1",
+    "@ampcode/plugin": "0.0.0-20261205001145-g8fbc69b",
     "prettier": "^3.9.9",
     "prettier-plugin-sh": "^0.20.0"
   }
