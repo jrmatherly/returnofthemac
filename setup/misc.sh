@@ -675,11 +675,15 @@ fi
 # note is false here and is filtered out; pipefail still reports rtk's own failure.
 # Re-run every time because
 # `claude-config` doesn't track hooks; rtk skips it when already present.
-# Claude Code only: --codex would write through the ~/.codex/AGENTS.md symlink
-# into agents/instructions.md. https://github.com/rtk-ai/rtk#auto-rewrite-hook
+# --codex would write through the ~/.codex/AGENTS.md symlink into
+# agents/instructions.md. With OpenWork, --opencode also writes
+# ~/.config/opencode/plugins/rtk.ts, which bin/openwork-sync wraps for OpenWork's
+# engine. https://github.com/rtk-ai/rtk#auto-rewrite-hook
 if $agents_on && command_exists rtk; then
   step rtk
-  rtk_init() { rtk init -g --hook-only --auto-patch 2>&1 | { grep -v 'No RTK.md created' || true; }; }
+  rtk_opencode=()
+  [ ! -d /Applications/OpenWork.app ] || rtk_opencode=(--opencode)
+  rtk_init() { rtk init -g --hook-only --auto-patch "${rtk_opencode[@]}" 2>&1 | { grep -v 'No RTK.md created' || true; }; }
   if ! capture rtk_init; then
     failed "rtk init failed — run it later: rtk init -g --hook-only"
   elif grep -q 'hook already present' <<< "$out"; then

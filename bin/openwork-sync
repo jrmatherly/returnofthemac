@@ -23,6 +23,9 @@ banner="// Written by openwork-sync from ~/.claude.json and agents/openwork-plug
 # MCP server would only duplicate them.
 skip_servers='["hindsight"]'
 hindsight_plugin="$HOME/.hindsight/coding-agents"
+rtk_plugin="$HOME/.config/opencode/plugins/rtk.ts"
+# What openwork-sync generates: the rtk wrapper and CodeGraph's OpenCode files
+own_dir="$HOME/.config/openwork-sync"
 
 command -v jq > /dev/null || {
   echo "openwork-sync: needs jq" >&2
@@ -137,10 +140,31 @@ else
         ;;
     esac
   done < <(jq -r 'to_entries[] | "\(.key)\t\(.value | tojson)"' <<< "$servers")
-  plugins='[]'
-  [ ! -d "$hindsight_plugin" ] || plugins=$(jq -cn --arg p "$hindsight_plugin" '[$p]')
-  body=$(jq -S --argjson mcp "$mcp" --argjson plugin "$plugins" --arg ins "$DOTFILES/agents/instructions.md" -n \
-    '{"$schema": "https://opencode.ai/config.json", instructions: [$ins], mcp: $mcp, plugin: $plugin}')
+  plugins='[]' instructions=$(jq -cn --arg i "$DOTFILES/agents/instructions.md" '[$i]')
+  [ ! -d "$hindsight_plugin" ] || plugins=$(jq -c --arg p "$hindsight_plugin" '. + [$p]' <<< "$plugins")
+  # rtk owns rtk.ts (setup's `rtk init --opencode` rewrites it). The engine loads
+  # a plugin only from a folder with an entry file, so this one re-exports it.
+  if [ -f "$rtk_plugin" ]; then
+    wrapper="$own_dir/rtk"
+    mkdir -p "$wrapper"
+    for pair in "package.json"$'\t''{"type":"module"}' "server.js"$'\t'"export { default } from \"file://$rtk_plugin\";"; do
+      if [ "$(cat "$wrapper/${pair%%$'\t'*}" 2> /dev/null || true)" != "${pair#*$'\t'}" ]; then
+        printf '%s\n' "${pair#*$'\t'}" > "$wrapper/${pair%%$'\t'*}"
+        changes=$((changes + 1))
+      fi
+    done
+    plugins=$(jq -c --arg p "$wrapper" '. + [$p]' <<< "$plugins")
+  fi
+  # CodeGraph's instructions for OpenCode, where the tool is named
+  # codegraph_codegraph_explore; its installer keeps the text current. A
+  # private XDG_CONFIG_HOME keeps it out of ~/.config/opencode, which Jean reads.
+  if [ -n "$(jq -r '.codegraph // empty' <<< "$mcp")" ] \
+    && XDG_CONFIG_HOME="$own_dir" codegraph install --yes --target opencode --location global --no-color > /dev/null 2>&1 \
+    && [ -f "$own_dir/opencode/AGENTS.md" ]; then
+    instructions=$(jq -c --arg i "$own_dir/opencode/AGENTS.md" '. + [$i]' <<< "$instructions")
+  fi
+  body=$(jq -S --argjson mcp "$mcp" --argjson plugin "$plugins" --argjson ins "$instructions" -n \
+    '{"$schema": "https://opencode.ai/config.json", instructions: $ins, mcp: $mcp, plugin: $plugin}')
   new=$(printf '%s\n%s\n' "$banner" "$body")
   if [ "$new" != "$(cat "$jsonc" 2> /dev/null || true)" ]; then
     (umask 077 && printf '%s\n' "$new" > "$jsonc")
