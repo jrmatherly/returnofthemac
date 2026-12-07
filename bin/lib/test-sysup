@@ -152,6 +152,7 @@ stub gcloud 'case $1 in
 esac'
 stub install-iosevka-code 'echo "Iosevka Code is up to date"'
 stub install-snippetslab-skill '[ ! -e "$STATE/snippetslab" ] || { mkdir -p "$HOME/.agents/skills/snippetslab"; date +%s%N > "$HOME/.agents/skills/snippetslab/SKILL.md"; }'
+stub openwork-sync 'echo "OpenWork unchanged (3 skills, 2 MCP servers)"'
 stub claude 'case "$1 $2" in "plugin update" | "plugin marketplace") echo "${GIT_TERMINAL_PROMPT:-}|${GIT_CONFIG_COUNT:-}|${GIT_CONFIG_KEY_0:-}|${GIT_CONFIG_VALUE_0:-}" >> "$STATE/plugin-git.log" ;; esac
 case "$1 $2" in
   "plugin update") if [ -e "$STATE/plugin-fails" ] && [ "$4" = beta@m ]; then
@@ -281,6 +282,7 @@ check_true "up to date: one-line summary" has '^Everything up to date\.$'
 check_true "up to date: log is a file:// link" has "^Log +file://$DOTFILES/logs/sysup-[0-9]{8}-[0-9]{6}\\.log\$"
 check_true "up to date: no step slow enough for a time" lacks '\([0-9]+s\)$'
 [ ! -x /Applications/SnippetsLab.app/Contents/Helpers/lab ] || check_true "up to date: SnippetsLab unchanged" has '^✔ SnippetsLab skill +unchanged$'
+[ ! -d /Applications/OpenWork.app ] || check_true "up to date: OpenWork unchanged" has '^✔ OpenWork +3 skills, 2 MCP servers$'
 check_true "up to date: summary links the catalog" has '^Catalog +file:///tmp/cat/catalog\.html$'
 check_true "up to date: log has the packages section" grep -qx '== packages ==' "$DOTFILES"/logs/sysup-*.log
 # The header promises one status line per step: a step whose branch forgot its

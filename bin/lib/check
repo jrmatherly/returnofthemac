@@ -167,6 +167,8 @@ job quiet bash bin/lib/test-sync
 job quiet bash bin/lib/test-profiles
 # bin/rea-mcp against a fixture Ghidra keg under a temp HOMEBREW_PREFIX and a fake mise shim (REA never starts)
 job quiet bash bin/lib/test-rea-mcp
+# bin/openwork-sync against a temp HOME with a fake plugin registry
+job quiet bash bin/lib/test-openwork-sync
 # the Claude Code hooks against sample payloads
 job quiet bash .claude/hooks/test-lint-edited.sh
 job quiet bash .claude/hooks/test-lint-bash-edits.sh

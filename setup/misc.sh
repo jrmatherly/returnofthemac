@@ -878,6 +878,22 @@ if [ -x "$claude_bin" ] && module_on claude 'Claude Code config'; then
   fi
 fi
 
+# OpenWork (not a mise cask): its OpenCode engine reads neither Claude plugins
+# nor ~/.config/opencode/opencode.json, so bin/openwork-sync gives it the
+# plugin skills in agents/openwork-plugins.txt and ~/opencode.jsonc. After the
+# restore above, which installs the plugins; sysup reruns it after updates.
+if $agents_on && [ -d /Applications/OpenWork.app ]; then
+  step OpenWork
+  if ! capture "$DOTFILES_DIR/bin/openwork-sync"; then
+    failed "OpenWork not synced — run it later: openwork-sync"
+  elif grep -q '^OpenWork unchanged' <<< "$out"; then
+    ok "$(sed -n 's/^OpenWork unchanged (\(.*\))$/\1/p' <<< "$out")"
+  else
+    changed "$(sed -n 's/^OpenWork updated (\(.*\))$/\1/p' <<< "$out")"
+    record_change other OpenWork "skills and opencode.jsonc synced"
+  fi
+fi
+
 # The menu bar app, once the packages have put it in /Applications
 if module_on menubar 'menu bar app'; then
   step 'menu bar app'

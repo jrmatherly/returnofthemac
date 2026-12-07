@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# Get macOS software updates, upgrade mise and the formulae and casks it installs, mise tools (pruning versions nothing uses) and uv tools, the Google Cloud CLI, the Iosevka Code font, dotfiles, Raycast, Claude Code and Amp; report a claude.ai sign-in about to end and agent skills that changed upstream, regenerate the SnippetsLab skill, record Claude Code plugins/settings/skills and rebuild their catalog.
+# Get macOS software updates, upgrade mise and the formulae and casks it installs, mise tools (pruning versions nothing uses) and uv tools, the Google Cloud CLI, the Iosevka Code font, dotfiles, Raycast, Claude Code and Amp; report a claude.ai sign-in about to end and agent skills that changed upstream, regenerate the SnippetsLab skill, sync OpenWork's plugin skills and MCP servers, record Claude Code plugins/settings/skills and rebuild their catalog.
 #
 # > Reads like a report: one status line per step and a summary at the end. Full tool output goes to `logs/sysup-<timestamp>.log` in the dotfiles repo, and to the screen only when a step changed something or failed.
 # > A failed step never stops the run, and sysup exits 1 at the end when any step failed.
@@ -890,6 +890,19 @@ if command -v claude > /dev/null; then
       status ok plugins "$(plural "$plugin_count" plugin) up to date"
     elif [ "$plugins_blocked" -eq 0 ] && [ "$plugins_failed" -eq 0 ]; then
       status ok plugins "none installed"
+    fi
+
+    # Right after the updates, which move every plugin's folder (setup/misc.sh)
+    if ! module_off agents OpenWork && [ -d /Applications/OpenWork.app ]; then
+      step OpenWork
+      if ! capture openwork-sync; then
+        status fail OpenWork "not synced; run: openwork-sync"
+        show
+      elif grep -q '^OpenWork unchanged' <<< "$out"; then
+        status ok OpenWork "$(sed -n 's/^OpenWork unchanged (\(.*\))$/\1/p' <<< "$out")"
+      else
+        status changed OpenWork "$(sed -n 's/^OpenWork updated (\(.*\))$/\1/p' <<< "$out")"
+      fi
     fi
 
     step "Claude config"

@@ -1,0 +1,134 @@
+#!/bin/bash
+#
+# Give OpenWork the Claude Code plugin skills named in `agents/openwork-plugins.txt` and the user's portable MCP servers, and point it at `agents/instructions.md`. OpenWork's OpenCode engine never reads Claude plugins or `~/.config/opencode/opencode.json`, so this writes what it does read: skill folders in `~/.config/opencode/skills` and `~/opencode.jsonc`, which it finds by walking up from a workspace. `setup/misc.sh` and `sysup` run it after a plugin update, since plugin folders move with each version.
+#
+# - Sync skills, MCP servers and instructions:
+#
+# `openwork-sync`
+#
+# ---
+# License: MIT
+
+set -euo pipefail
+
+DOTFILES="${DOTFILES:-$(cd "$(dirname "$0")/.." && pwd -P)}"
+plugins_file="$DOTFILES/agents/openwork-plugins.txt"
+registry="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/installed_plugins.json"
+claude_json="$HOME/.claude.json"
+skills_dir="$HOME/.config/opencode/skills"
+jsonc="$HOME/opencode.jsonc"
+marker=.openwork-sync
+banner="// Written by openwork-sync from ~/.claude.json and agents/openwork-plugins.txt; edits are overwritten."
+# itsaplan: OAuth sign-in fails on OpenWork's v2 engine (different-ai/openwork#7965).
+# hindsight: needs HINDSIGHT_* env, which OpenWork strips from the engine.
+skip_servers='["itsaplan","hindsight"]'
+
+command -v jq > /dev/null || {
+  echo "openwork-sync: needs jq" >&2
+  exit 1
+}
+
+changes=0
+warn() { echo "openwork-sync: $*" >&2; }
+
+# Skills. A real folder per skill, holding a link to each file of the plugin's
+# skill: OpenWork's Library lists only real folders, and the engine then
+# resolves the skill's references/ and ../<sibling>/ paths inside this tree.
+mkdir -p "$skills_dir"
+want=$'\n'
+while read -r id; do
+  case "$id" in '' | '#'*) continue ;; esac
+  root=$(jq -r --arg id "$id" '.plugins[$id] // [] | map(select(.scope == "user")) | .[0].installPath // empty' "$registry" 2> /dev/null || true)
+  if [ -z "$root" ] || [ ! -d "$root/skills" ]; then
+    warn "$id is not installed for this user, skipped"
+    continue
+  fi
+  # shortcut: only <root>/skills/*/; a plugin that declares other skill paths in plugin.json needs them read here.
+  for src in "$root"/skills/*/; do
+    [ -f "$src/SKILL.md" ] || continue
+    name=$(basename "$src")
+    # The engine has one namespace and this folder beats the user-level ones,
+    # so a user skill of the same name (Claude Code keeps both) stays the one used.
+    [ -e "$HOME/.claude/skills/$name" ] || [ -e "$HOME/.agents/skills/$name" ] && continue
+    dest="$skills_dir/$name"
+    want+="$name"$'\n'
+    if [ -e "$dest" ] && [ ! -f "$dest/$marker" ]; then
+      warn "$dest exists and is not ours, skipped $id's $name"
+      continue
+    fi
+    mkdir -p "$dest"
+    [ -f "$dest/$marker" ] || touch "$dest/$marker"
+    for entry in "$src"*; do
+      link="$dest/$(basename "$entry")"
+      [ "$(readlink "$link" 2> /dev/null || true)" = "$entry" ] && continue
+      rm -rf "$link"
+      ln -s "$entry" "$link"
+      changes=$((changes + 1))
+    done
+    # files the new plugin version dropped
+    for link in "$dest"/*; do
+      if [ -L "$link" ] && [ ! -e "$link" ]; then
+        rm "$link"
+        changes=$((changes + 1))
+      fi
+    done
+  done
+done < "$plugins_file"
+
+for dest in "$skills_dir"/*/; do
+  dest=${dest%/}
+  [ -f "$dest/$marker" ] || continue
+  [[ "$want" == *$'\n'"$(basename "$dest")"$'\n'* ]] && continue
+  rm -rf "$dest"
+  changes=$((changes + 1))
+done
+
+# MCP servers and instructions. Servers whose env carries a secret stay out
+# (the file sits in $HOME), and bare commands become absolute paths because
+# an app launched from Finder has no mise PATH.
+if [ -e "$jsonc" ] && [ "$(head -n 1 "$jsonc")" != "$banner" ]; then
+  warn "$jsonc was not written by openwork-sync, left as is"
+else
+  servers=$(jq -c --argjson skip "$skip_servers" '
+    .mcpServers // {} | to_entries
+    | map(select((.key as $k | $skip | index($k) | not)
+      and ((.value.env // {}) | keys | any(test("TOKEN|KEY|SECRET|PASSWORD|SESSION"; "i")) | not)
+      and ((.value.headers // {}) | length == 0)))
+    | from_entries' "$claude_json" 2> /dev/null || echo '{}')
+  mcp='{}'
+  while IFS=$'\t' read -r name entry; do
+    case "$(jq -r '.type // "stdio"' <<< "$entry")" in
+      http | sse)
+        mcp=$(jq -c --arg n "$name" --argjson e "$entry" '.[$n] = {type: "remote", url: $e.url}' <<< "$mcp")
+        ;;
+      *)
+        cmd=$(jq -r '.command' <<< "$entry")
+        [[ "$cmd" == /* ]] || cmd=$(command -v "$cmd" || true)
+        if [ -z "$cmd" ]; then
+          warn "$name: $(jq -r '.command' <<< "$entry") is not on PATH, skipped"
+          continue
+        fi
+        # Serena has no OpenCode context; ide assumes the client has its own file and shell tools.
+        mcp=$(jq -c --arg n "$name" --arg c "$cmd" --argjson e "$entry" '
+          .[$n] = {type: "local",
+            command: ([$c] + (($e.args // []) | map(if . == "claude-code" then "ide" else . end))),
+            environment: ($e.env // {})}' <<< "$mcp")
+        ;;
+    esac
+  done < <(jq -r 'to_entries[] | "\(.key)\t\(.value | tojson)"' <<< "$servers")
+  body=$(jq -S --argjson mcp "$mcp" --arg ins "$DOTFILES/agents/instructions.md" -n \
+    '{"$schema": "https://opencode.ai/config.json", instructions: [$ins], mcp: $mcp}')
+  new=$(printf '%s\n%s\n' "$banner" "$body")
+  if [ "$new" != "$(cat "$jsonc" 2> /dev/null || true)" ]; then
+    printf '%s\n' "$new" > "$jsonc"
+    changes=$((changes + 1))
+  fi
+fi
+
+skills=$(find "$skills_dir" -mindepth 2 -maxdepth 2 -name "$marker" | wc -l | tr -d ' ')
+servers=$(jq -r '.mcp | length' <(sed 1d "$jsonc" 2> /dev/null) 2> /dev/null || echo 0)
+if [ "$changes" -eq 0 ]; then
+  echo "OpenWork unchanged ($skills skills, $servers MCP servers)"
+else
+  echo "OpenWork updated ($skills skills, $servers MCP servers)"
+fi

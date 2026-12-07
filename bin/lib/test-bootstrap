@@ -1026,7 +1026,7 @@ mkdir -p "$mfix/setup" "$mfix/bin/lib"
 cp "$repo/setup/misc.sh" "$mfix/setup/misc.sh"
 cp "$repo/bin/lib/rotm-modules" "$mfix/bin/lib/rotm-modules"
 logging='echo "$(basename "$0") $*" >> "$STATE/misc.log"'
-for helper in install-iosevka-code claude-config claude-catalog hindsight-memory install-snippetslab-skill; do
+for helper in install-iosevka-code claude-config claude-catalog hindsight-memory install-snippetslab-skill openwork-sync; do
   printf '#!/bin/bash\n%s\n' "$logging" > "$mfix/bin/$helper"
 done
 # Hindsight's installer runs `cargo --version`, a proxy in the keg-only rustup's bin
@@ -1159,6 +1159,7 @@ esac'
   mstub "$mfix/bin/vscode-settings" "echo 'rendered settings.json (preset iosevka)'"
   mstub "$mfix/bin/hindsight-memory" "echo 'Checked 206 packages in 34ms'"
   mstub "$mfix/bin/install-snippetslab-skill" "echo 'SnippetsLab skill unchanged'"
+  mstub "$mfix/bin/openwork-sync" "echo 'OpenWork unchanged (3 skills, 2 MCP servers)'"
   mstub "$mfix/bin/claude-catalog" "echo '  lint: no description: mcp slack' >&2; echo '  lint: no description: mcp figma' >&2; echo '  lint: mcp server not registered on this machine: ghost' >&2; echo 'wrote /c/CATALOG.md, CATALOG-lite.md, catalog.html: 411 skills, 45 commands, 216 agents, 43 MCP servers, 74 plugins, 61,588 always-on tokens, 15 to review, 9 to watch, 0 to retire, since 2026-11-16: +0 -0'"
   mstub "$mfix/setup/menubar-open.sh" "echo 'skipped: setup opened the app before (delete /marker to open it on the next run)'"
   : > "$STATE/changes"
@@ -1268,7 +1269,7 @@ check_true "off a terminal: no running line and no escape codes" lacks $'…|\03
 fresh
 DOTFILES_SETUP_LOG=none ROTM_CHANGES_FILE="$STATE/absent" misc
 check_true "a log or changes file that does not exist is not created" eval '[ ! -e "$HOME/none" ] && [ ! -e "$STATE/absent" ]'
-for helper in vscode-settings hindsight-memory install-snippetslab-skill claude-catalog; do mstub "$mfix/bin/$helper"; done
+for helper in vscode-settings hindsight-memory install-snippetslab-skill openwork-sync claude-catalog; do mstub "$mfix/bin/$helper"; done
 printf '#!/bin/bash\n%s\necho "$PATH" > "$STATE/hindsight-path"\n' "$logging" > "$mfix/bin/hindsight-memory"
 mstub "$mfix/setup/menubar-open.sh"
 
