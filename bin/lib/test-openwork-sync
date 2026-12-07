@@ -42,6 +42,8 @@ cat > "$home/.claude.json" << 'EOF'
   "docs": {"type": "http", "url": "https://example.test/mcp"},
   "serena": {"command": "serena", "args": ["start-mcp-server", "--context", "claude-code"]},
   "tokened": {"command": "/x/t", "env": {"MY_ACCESS_TOKEN": "s3cret"}},
+  "argkey": {"command": "/x/a", "args": ["--api-key", "s3cret"]},
+  "queried": {"type": "http", "url": "https://x.example/mcp?token=s3cret"},
   "itsaplan": {"type": "http", "url": "https://plan.example/mcp"},
   "gone": {"command": "no-such-command-xyz"}
 }}
@@ -67,7 +69,8 @@ grep -q 'no-such-command-xyz is not on PATH' "$tmp/err" || fail "an unresolvable
 json=$(sed 1d "$home/opencode.jsonc")
 jq -e '.mcp.docs == {type: "remote", url: "https://example.test/mcp"}' <<< "$json" > /dev/null || fail "http server not mapped to remote"
 jq -e --arg c "$tmp/bin/serena" '.mcp.serena.command == [$c, "start-mcp-server", "--context", "ide"]' <<< "$json" > /dev/null || fail "serena: bare command not resolved or context not ide"
-jq -e '.mcp | has("tokened") or has("itsaplan") | not' <<< "$json" > /dev/null || fail "a secret-carrying or skipped server was written"
+jq -e '.mcp | has("tokened") or has("itsaplan") or has("argkey") or has("queried") | not' <<< "$json" > /dev/null || fail "a secret-carrying or skipped server was written"
+[ "$(stat -f %Lp "$home/opencode.jsonc")" = 600 ] || fail "opencode.jsonc is not owner-only"
 ! grep -q s3cret "$home/opencode.jsonc" || fail "a secret reached opencode.jsonc"
 jq -e --arg i "$dots/agents/instructions.md" '.instructions == [$i]' <<< "$json" > /dev/null || fail "instructions not set"
 

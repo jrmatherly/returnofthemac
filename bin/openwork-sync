@@ -83,16 +83,19 @@ for dest in "$skills_dir"/*/; do
   changes=$((changes + 1))
 done
 
-# MCP servers and instructions. Servers whose env carries a secret stay out
-# (the file sits in $HOME), and bare commands become absolute paths because
-# an app launched from Finder has no mise PATH.
+# MCP servers and instructions. A server whose env names, args or URL look
+# like a secret stays out, and the file is owner-only (it sits in $HOME).
+# Bare commands become absolute paths because an app launched from Finder
+# has no mise PATH.
 if [ -e "$jsonc" ] && [ "$(head -n 1 "$jsonc")" != "$banner" ]; then
   warn "$jsonc was not written by openwork-sync, left as is"
 else
-  servers=$(jq -c --argjson skip "$skip_servers" '
+  servers=$(jq -c --argjson skip "$skip_servers" --arg secret 'TOKEN|KEY|SECRET|PASSWORD|SESSION|AUTH|CREDENTIAL|BEARER|(^|_)PAT($|_)' '
     .mcpServers // {} | to_entries
     | map(select((.key as $k | $skip | index($k) | not)
-      and ((.value.env // {}) | keys | any(test("TOKEN|KEY|SECRET|PASSWORD|SESSION"; "i")) | not)
+      and ((.value.env // {}) | keys | any(test($secret; "i")) | not)
+      and ((.value.args // []) | map(tostring) | any(test($secret; "i")) | not)
+      and ((.value.url // "") | test("[?@]") | not)
       and ((.value.headers // {}) | length == 0)))
     | from_entries' "$claude_json" 2> /dev/null || echo '{}')
   mcp='{}'
@@ -120,9 +123,10 @@ else
     '{"$schema": "https://opencode.ai/config.json", instructions: [$ins], mcp: $mcp}')
   new=$(printf '%s\n%s\n' "$banner" "$body")
   if [ "$new" != "$(cat "$jsonc" 2> /dev/null || true)" ]; then
-    printf '%s\n' "$new" > "$jsonc"
+    (umask 077 && printf '%s\n' "$new" > "$jsonc")
     changes=$((changes + 1))
   fi
+  chmod 600 "$jsonc"
 fi
 
 skills=$(find "$skills_dir" -mindepth 2 -maxdepth 2 -name "$marker" | wc -l | tr -d ' ')
