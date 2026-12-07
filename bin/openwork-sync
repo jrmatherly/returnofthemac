@@ -19,9 +19,10 @@ skills_dir="$HOME/.config/opencode/skills"
 jsonc="$HOME/opencode.jsonc"
 marker=.openwork-sync
 banner="// Written by openwork-sync from ~/.claude.json and agents/openwork-plugins.txt; edits are overwritten."
-# itsaplan: OAuth sign-in fails on OpenWork's v2 engine (different-ai/openwork#7965).
-# hindsight: needs HINDSIGHT_* env, which OpenWork strips from the engine.
-skip_servers='["itsaplan","hindsight"]'
+# hindsight: on OpenCode v2 its plugin (below) adds the memory tools, so the
+# MCP server would only duplicate them.
+skip_servers='["hindsight"]'
+hindsight_plugin="$HOME/.hindsight/coding-agents"
 
 command -v jq > /dev/null || {
   echo "openwork-sync: needs jq" >&2
@@ -119,8 +120,10 @@ else
         ;;
     esac
   done < <(jq -r 'to_entries[] | "\(.key)\t\(.value | tojson)"' <<< "$servers")
-  body=$(jq -S --argjson mcp "$mcp" --arg ins "$DOTFILES/agents/instructions.md" -n \
-    '{"$schema": "https://opencode.ai/config.json", instructions: [$ins], mcp: $mcp}')
+  plugins='[]'
+  [ ! -d "$hindsight_plugin" ] || plugins=$(jq -cn --arg p "$hindsight_plugin" '[$p]')
+  body=$(jq -S --argjson mcp "$mcp" --argjson plugin "$plugins" --arg ins "$DOTFILES/agents/instructions.md" -n \
+    '{"$schema": "https://opencode.ai/config.json", instructions: [$ins], mcp: $mcp, plugin: $plugin}')
   new=$(printf '%s\n%s\n' "$banner" "$body")
   if [ "$new" != "$(cat "$jsonc" 2> /dev/null || true)" ]; then
     (umask 077 && printf '%s\n' "$new" > "$jsonc")
