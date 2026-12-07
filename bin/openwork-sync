@@ -37,10 +37,10 @@ warn() { echo "openwork-sync: $*" >&2; }
 
 # An unreadable input would read as "nothing installed" and prune every skill
 # or server, so stop before changing anything.
-jq -e . "$registry" > /dev/null 2>&1 || {
+if [ -e "$registry" ] && ! jq -e . "$registry" > /dev/null 2>&1; then
   echo "openwork-sync: cannot read $registry" >&2
   exit 1
-}
+fi
 if [ -e "$claude_json" ] && ! jq -e . "$claude_json" > /dev/null 2>&1; then
   echo "openwork-sync: cannot read $claude_json" >&2
   exit 1
@@ -53,7 +53,8 @@ mkdir -p "$skills_dir"
 want=$'\n'
 while read -r id || [ -n "$id" ]; do
   case "$id" in '' | '#'*) continue ;; esac
-  root=$(jq -r --arg id "$id" '.plugins[$id] // [] | map(select(.scope == "user")) | .[0].installPath // empty' "$registry")
+  root=""
+  [ ! -e "$registry" ] || root=$(jq -r --arg id "$id" '.plugins[$id] // [] | map(select(.scope == "user")) | .[0].installPath // empty' "$registry")
   if [ -z "$root" ] || [ ! -d "$root/skills" ]; then
     warn "$id is not installed for this user, skipped"
     continue
@@ -85,6 +86,7 @@ while read -r id || [ -n "$id" ]; do
       changes=$((changes + 1))
     done
     # files the new plugin version dropped, even while the old version is on disk
+    # (the folder is ours, so any link not into the current version goes)
     for link in "$dest"/*; do
       if [ -L "$link" ] && [[ "$(readlink "$link")" != "$src"* ]]; then
         rm "$link"
@@ -114,8 +116,8 @@ else
     .mcpServers // {} | to_entries
     | map(select((.key as $k | $skip | index($k) | not)
       and ((.value.env // {}) | keys | any(test($secret; "i")) | not)
-      and ((.value.args // []) | map(tostring) | any(test($secret; "i") or test("://[^/]*:[^/]*@")) | not)
-      and ((.value.env // {}) | map(tostring) | any(test("://[^/]*:[^/]*@")) | not)
+      and ((.value.args // []) | map(tostring) | any(test($secret; "i") or test("://[^/@]*@")) | not)
+      and ((.value.env // {}) | map(tostring) | any(test("://[^/@]*@")) | not)
       and ((.value.url // "") | tostring | test("[?@]") | not)
       and ((.value.headers // {}) | length == 0)))
     | from_entries' "$claude_json")
@@ -158,10 +160,13 @@ else
   # CodeGraph's instructions for OpenCode, where the tool is named
   # codegraph_codegraph_explore; its installer keeps the text current. A
   # private XDG_CONFIG_HOME keeps it out of ~/.config/opencode, which Jean reads.
-  if [ -n "$(jq -r '.codegraph // empty' <<< "$mcp")" ] \
-    && XDG_CONFIG_HOME="$own_dir" codegraph install --yes --target opencode --location global --no-color > /dev/null 2>&1 \
-    && [ -f "$own_dir/opencode/AGENTS.md" ]; then
-    instructions=$(jq -c --arg i "$own_dir/opencode/AGENTS.md" '. + [$i]' <<< "$instructions")
+  if [ -n "$(jq -r '.codegraph // empty' <<< "$mcp")" ]; then
+    cg_before=$(cksum < "$own_dir/opencode/AGENTS.md" 2> /dev/null || true)
+    XDG_CONFIG_HOME="$own_dir" codegraph install --yes --target opencode --location global --no-color > /dev/null 2>&1 \
+      || warn "codegraph install --target opencode failed; its OpenCode instructions may be stale"
+    [ "$(cksum < "$own_dir/opencode/AGENTS.md" 2> /dev/null || true)" = "$cg_before" ] || changes=$((changes + 1))
+    [ ! -f "$own_dir/opencode/AGENTS.md" ] \
+      || instructions=$(jq -c --arg i "$own_dir/opencode/AGENTS.md" '. + [$i]' <<< "$instructions")
   fi
   body=$(jq -S --argjson mcp "$mcp" --argjson plugin "$plugins" --argjson ins "$instructions" -n \
     '{"$schema": "https://opencode.ai/config.json", instructions: $ins, mcp: $mcp, plugin: $plugin}')

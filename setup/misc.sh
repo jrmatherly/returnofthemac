@@ -683,7 +683,7 @@ if $agents_on && command_exists rtk; then
   step rtk
   rtk_opencode=()
   [ ! -d /Applications/OpenWork.app ] || rtk_opencode=(--opencode)
-  rtk_init() { rtk init -g --hook-only --auto-patch "${rtk_opencode[@]}" 2>&1 | { grep -v 'No RTK.md created' || true; }; }
+  rtk_init() { rtk init -g --hook-only --auto-patch ${rtk_opencode[@]+"${rtk_opencode[@]}"} 2>&1 | { grep -v 'No RTK.md created' || true; }; }
   if ! capture rtk_init; then
     failed "rtk init failed — run it later: rtk init -g --hook-only"
   elif grep -q 'hook already present' <<< "$out"; then

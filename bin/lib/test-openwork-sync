@@ -49,6 +49,7 @@ cat > "$home/.claude.json" << 'EOF'
   "tokened": {"command": "/x/t", "env": {"MY_ACCESS_TOKEN": "s3cret"}},
   "argkey": {"command": "/x/a", "args": ["--api-key", "s3cret"]},
   "dburl": {"command": "/x/d", "args": ["postgres://u:s3cret@h/db"]},
+  "tokurl": {"command": "/x/k", "args": ["https://ghp_s3cret@github.com/x"]},
   "dbenv": {"command": "/x/e", "env": {"DATABASE_URL": "postgres://u:s3cret@h/db"}},
   "other": {"command": "/x/o", "args": ["--context", "claude-code"]},
   "codegraph": {"command": "codegraph", "args": ["serve", "--mcp"]},
@@ -81,7 +82,7 @@ grep -q 'no-such-command-xyz is not on PATH' "$tmp/err" || fail "an unresolvable
 json=$(sed 1d "$home/opencode.jsonc")
 jq -e '.mcp.docs == {type: "remote", url: "https://example.test/mcp"}' <<< "$json" > /dev/null || fail "http server not mapped to remote"
 jq -e --arg c "$tmp/bin/serena" '.mcp.serena.command == [$c, "start-mcp-server", "--context", "ide"]' <<< "$json" > /dev/null || fail "serena: bare command not resolved or context not ide"
-jq -e '.mcp | has("tokened") or has("hindsight") or has("argkey") or has("queried") or has("dburl") or has("dbenv") | not' <<< "$json" > /dev/null || fail "a secret-carrying or skipped server was written"
+jq -e '.mcp | has("tokened") or has("hindsight") or has("argkey") or has("queried") or has("dburl") or has("dbenv") or has("tokurl") | not' <<< "$json" > /dev/null || fail "a secret-carrying or skipped server was written"
 [ "$(stat -f %Lp "$home/opencode.jsonc")" = 600 ] || fail "opencode.jsonc is not owner-only"
 ! grep -q s3cret "$home/opencode.jsonc" || fail "a secret reached opencode.jsonc"
 jq -e '.mcp.other.command == ["/x/o", "--context", "claude-code"]' <<< "$json" > /dev/null || fail "the ide rewrite reached a server other than Serena"
@@ -118,6 +119,12 @@ echo '{"mcpServers": ' > "$home/.claude.json"
 echo 'not json' > "$home/.claude/plugins/installed_plugins.json"
 ! sync > /dev/null || fail "a malformed plugin registry did not fail the run"
 [ "$(ls -R "$skills"; cat "$home/opencode.jsonc")" = "$before" ] || fail "a failed read changed skills or opencode.jsonc"
+
+# No plugin registry (no Claude plugins yet): servers are still written
+rm "$home/.claude/plugins/installed_plugins.json" "$home/opencode.jsonc"
+echo '{"mcpServers": {"docs": {"type": "http", "url": "https://example.test/mcp"}}}' > "$home/.claude.json"
+sync > /dev/null || fail "a missing plugin registry failed the run"
+jq -e '.mcp.docs' <(sed 1d "$home/opencode.jsonc") > /dev/null || fail "a missing plugin registry left opencode.jsonc unwritten"
 
 # A dangling link at a skill path is not ours to replace
 version v3
