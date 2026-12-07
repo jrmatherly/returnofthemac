@@ -61,7 +61,7 @@ expect "--dry-run reaches mise, and setup.sh does not run" \
   "mise -E rotm-installed bootstrap --dry-run $(fetch stable)"
 
 rm "$HOME/.local/bin/mise"
-bash "$root/install.sh" --dry-run | grep -q 'Would install mise' || fail "--dry-run without mise says what it would install"
+bash "$root/install.sh" --dry-run | grep 'Would install mise' > /dev/null || fail "--dry-run without mise says what it would install"
 [ ! -f "$log" ] || fail "--dry-run without mise ran something"
 cp "$tmp/mise" "$HOME/.local/bin/mise"
 

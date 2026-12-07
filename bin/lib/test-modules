@@ -163,17 +163,17 @@ smise() {
     MISE_DATA_DIR="$tmp/data" MISE_STATE_DIR="$tmp/state" MISE_CACHE_DIR="$tmp/cache" "$@")
 }
 declared() { smise "$@" mise bootstrap packages status --json 2> /dev/null; }
-declared | grep -q '"jq"' || fail "mise: the base's formula is not declared"
-declared | grep -q font-fira-code || fail "mise: a module with no state does not declare its cask"
-declared MISE_ENV=dev | grep -q font-fira-code || fail "mise: MISE_ENV dropped a module"
+declared | grep '"jq"' > /dev/null || fail "mise: the base's formula is not declared"
+declared | grep font-fira-code > /dev/null || fail "mise: a module with no state does not declare its cask"
+declared MISE_ENV=dev | grep font-fira-code > /dev/null || fail "mise: MISE_ENV dropped a module"
 # The helper runs inside smise from here on, through the ~/.config/mise link as on a real Mac, so its mise trust writes scratch state
 rotm() { smise MISE_CONFIG_DIR= "$m" "$@"; }
 rotm set fonts off > /dev/null
-declared | grep -q '"jq"' || fail "mise: the base's formula went with the module"
-if declared | grep -q font-fira-code; then fail "mise: a module that is off still declares its cask"; fi
-if declared MISE_ENV=dev | grep -q font-fira-code; then fail "mise: MISE_ENV brought an off module back"; fi
-if declared MISE_CONFIG_DIR= | grep -q font-fira-code; then fail "mise: an off module loads through the ~/.config/mise link"; fi
-declared MISE_CONFIG_DIR= | grep -q nmap || fail "mise: the link case loaded no module at all"
+declared | grep '"jq"' > /dev/null || fail "mise: the base's formula went with the module"
+if declared | grep font-fira-code > /dev/null; then fail "mise: a module that is off still declares its cask"; fi
+if declared MISE_ENV=dev | grep font-fira-code > /dev/null; then fail "mise: MISE_ENV brought an off module back"; fi
+if declared MISE_CONFIG_DIR= | grep font-fira-code > /dev/null; then fail "mise: an off module loads through the ~/.config/mise link"; fi
+declared MISE_CONFIG_DIR= | grep nmap > /dev/null || fail "mise: the link case loaded no module at all"
 
 # Dotfiles and bootstrap work with a module off because sync had mise trust the file
 smise MISE_CONFIG_DIR= mise dotfiles status > "$tmp/dot.out" 2>&1 || {
@@ -199,7 +199,7 @@ grep -q '^env = \["rotm-installed"\]' "$cfg/miserc.local.toml" || fail "mise: --
 [ "$(line)" = "$before" ] || fail "mise: --save-env changed the ignored_config_paths line"
 
 rotm set fonts on > /dev/null
-declared | grep -q font-fira-code || fail "mise: a module switched back on does not declare its cask"
+declared | grep font-fira-code > /dev/null || fail "mise: a module switched back on does not declare its cask"
 
 # The tracked fragments with one module off. Dropped from the copies: the [tools] tables (status would resolve every tool
 # from the network) and the taps with their six packages (mise clones a tap and needs Ruby 3+ to read it; check.yml's dry run covers them)

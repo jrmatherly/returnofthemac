@@ -55,7 +55,7 @@ grep -qx 'minimumReleaseAge = 172800' tilde/.bunfig.toml || fail "release hold: 
 grep -q '^  npm config set min-release-age 2$' setup/misc.sh || fail "release hold: npm is not 2 days"
 grep -q '"minimumReleaseAge": "2 days"' renovate.json || fail "release hold: Renovate is not 2 days"
 grep -qE '^ *(el)?(if )?(capture )?uv tool install ' setup/misc.sh || fail "release hold: setup/misc.sh installs no uv tool, so this check is stale"
-! grep -E '^ *(el)?(if )?(capture )?uv tool install ' setup/misc.sh | grep -qv -- '--exclude-newer "48 hours"' || fail "release hold: a uv tool install has no 48 hour hold"
+! grep -E '^ *(el)?(if )?(capture )?uv tool install ' setup/misc.sh | grep -v -- '--exclude-newer "48 hours"' > /dev/null || fail "release hold: a uv tool install has no 48 hour hold"
 grep -q 'capture uv tool upgrade --all --exclude-newer "48 hours"' bin/sysup || fail "release hold: sysup upgrades uv tools with no 48 hour hold"
 for p in settings hindsight; do
   grep -qx 'exclude-newer = "48 hours"' "$p/pyproject.toml" || fail "release hold: $p/pyproject.toml has no 48 hour hold"
@@ -70,7 +70,7 @@ jq -e '.customManagers[] | select(.depNameTemplate == "@vectorize-io/hindsight-c
 # The file test is its own line: a missing file ends the loop below with no error
 [ -f agents/claude-skills-trusted.txt ] || fail "agents/claude-skills-trusted.txt is missing"
 # trusted matches a whole line, so a trailing space would un-trust the source
-! grep -Ev '^(#|$)' agents/claude-skills-trusted.txt | grep -q '[[:space:]]' || fail "agents/claude-skills-trusted.txt: a source line holds whitespace"
+! grep -Ev '^(#|$)' agents/claude-skills-trusted.txt | grep '[[:space:]]' > /dev/null || fail "agents/claude-skills-trusted.txt: a source line holds whitespace"
 while read -r source; do
   awk -v s="$source" '$1 == "skill" && $3 == s { f = 1 } END { exit !f }' agents/claude-skills.txt || fail "trusted skill source with no skill: $source"
 done < <(grep -Ev '^[[:space:]]*(#|$)' agents/claude-skills-trusted.txt)
@@ -91,7 +91,7 @@ for file in bin/*; do
   if [ "$have_tldr" = true ]; then
     bin/help "${file#bin/}" > /dev/null 2>&1 || fail "help render: $file"
   else
-    sed -n 2p "$file" | grep -qE '^(#|//)' || fail "bin headers: $file"
+    sed -n 2p "$file" | grep -E '^(#|//)' > /dev/null || fail "bin headers: $file"
   fi
 done
 [ "$(tldr_dirs)" -le "$before" ] || fail "help leaves temp dirs"
@@ -135,7 +135,7 @@ old=$(git grep -lE 'Brewfile|brewpick|setup/(brew|symlinks|macos)\.sh' -- . ':!b
 # tput fails with TERM unset (CI, a launchd job), which aborts a set -e script;
 # a setup script that calls it shadows it with a guarded wrapper
 for file in setup.sh setup/misc.sh; do
-  ! grep -v '^ *#' "$file" | grep -qw tput || grep -qF 'tput() { command tput "$@" 2> /dev/null || true; }' "$file" || fail "unguarded tput: $file"
+  ! grep -v '^ *#' "$file" | grep -w tput > /dev/null || grep -qF 'tput() { command tput "$@" 2> /dev/null || true; }' "$file" || fail "unguarded tput: $file"
 done
 
 # Network fetches ask, credential paths and force-adds are denied.

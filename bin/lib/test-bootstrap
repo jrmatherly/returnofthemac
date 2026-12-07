@@ -185,7 +185,7 @@ log_has() { grep -qF -- "$1" "$STATE/mise.log"; }
 log_lacks() { ! log_has "$1"; }
 log_empty() { [ ! -s "$STATE/mise.log" ]; }
 # The one `mise bootstrap` run, as opposed to the `bootstrap packages` calls before it
-boot_has() { grep -E 'args=bootstrap (--|disable=)' "$STATE/mise.log" | grep -qF -- "$1"; }
+boot_has() { grep -E 'args=bootstrap (--|disable=)' "$STATE/mise.log" | grep -F -- "$1" > /dev/null; }
 extras_ran() { [ "$(wc -l < "$STATE/extras.log" | tr -d ' ')" = "$1" ]; }
 # in_order <text>...: each text's first log line comes after the previous one's
 in_order() {
@@ -1366,14 +1366,14 @@ if command -v mise > /dev/null; then
   grep -qF 'bootstrap: running `bootstrap` task' <<< "$out" || fail "no bootstrap task: $out"
   grep -qF '/setup/misc.sh' <<< "$out" || fail "task does not run setup/misc.sh: $out"
   ! grep -q 'unknown field' <<< "$out" || fail "mise warns about an unknown key: $out"
-  mise bootstrap files status | grep '/etc/pam.d/sudo_local' | grep -q 'owner root group wheel' || fail "sudo_local not declared with its owner"
-  mise bootstrap user status | grep -q '^/opt/homebrew/bin/zsh' || fail "login shell not declared"
+  mise bootstrap files status | grep '/etc/pam.d/sudo_local' | grep 'owner root group wheel' > /dev/null || fail "sudo_local not declared with its owner"
+  mise bootstrap user status | grep '^/opt/homebrew/bin/zsh' > /dev/null || fail "login shell not declared"
   [ "$(mise settings get minimum_release_age 2> /dev/null)" = 48h ] || fail "config.toml does not hold new tool releases for 48 hours"
   # The same config with both modules off, in a copy, so the repo's own miserc.local.toml is untouched
   cp -R "$repo/tilde/.config/mise" "$tmp/mise-off"
   echo 'ignored_config_paths = ["conf.d/60-rotm-touchid.toml", "conf.d/60-rotm-loginshell.toml"]' > "$tmp/mise-off/miserc.local.toml"
-  ! MISE_CONFIG_DIR="$tmp/mise-off" mise bootstrap files status 2>&1 | grep -q '/etc/pam.d/sudo_local' || fail "touchid off: sudo_local is still declared"
-  ! MISE_CONFIG_DIR="$tmp/mise-off" mise bootstrap user status 2>&1 | grep -q '^/opt/homebrew/bin/zsh' || fail "loginshell off: the login shell is still declared"
+  ! MISE_CONFIG_DIR="$tmp/mise-off" mise bootstrap files status 2>&1 | grep '/etc/pam.d/sudo_local' > /dev/null || fail "touchid off: sudo_local is still declared"
+  ! MISE_CONFIG_DIR="$tmp/mise-off" mise bootstrap user status 2>&1 | grep '^/opt/homebrew/bin/zsh' > /dev/null || fail "loginshell off: the login shell is still declared"
   out=$(mise bootstrap --dry-run --skip macos-defaults,packages,tools,task 2>&1) || fail "the skip list setup.sh passes does not parse: $out"
   ! grep -qE 'pre-defaults|post-defaults|pre-packages|system defaults|system packages|pre-tools|bootstrap: tools|`bootstrap` task' <<< "$out" || fail "a skipped part or its hook still runs"
   out=$(mise bootstrap --dry-run --only task 2>&1) || fail "--only task does not parse: $out"

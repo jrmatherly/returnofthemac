@@ -165,7 +165,7 @@ history() { git -C "$bare" log --all -p --format=%H; }
 in_origin() {
   local r
   for r in $(git -C "$bare" for-each-ref --format='%(refname)'); do
-    git -C "$bare" ls-tree -r --name-only "$r" | grep -qxF "$1" && return 0
+    git -C "$bare" ls-tree -r --name-only "$r" | grep -xF "$1" > /dev/null && return 0
   done
   return 1
 }

@@ -204,7 +204,7 @@ vmise() {
 
 vmise plugins link --force vscode "$repo/mise-plugins/vscode" > /dev/null 2>&1 || fail "vscode: link"
 # link exits 0 for a missing dir too; plugins ls lists only a plugin that loads
-vmise plugins ls 2> /dev/null | grep -qx vscode || fail "vscode: link (plugins ls does not list vscode)"
+vmise plugins ls 2> /dev/null | grep -x vscode > /dev/null || fail "vscode: link (plugins ls does not list vscode)"
 
 : > "$log"
 vmise bootstrap packages status --json 2> /dev/null > "$v/status.json" || fail "vscode: status --json"

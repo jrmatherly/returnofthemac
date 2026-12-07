@@ -87,7 +87,7 @@ fi
 if need zoxide; then
   out=$(agent_zsh 'whence -w cd')
   [ "$out" = "cd: builtin" ] || fail "agent shell: cd is $out"
-  agent_zsh 'whence -w z' | grep -q function || fail "agent shell: z is not defined"
+  agent_zsh 'whence -w z' | grep function > /dev/null || fail "agent shell: z is not defined"
   [ "$(user_zsh 'whence -w cd')" = "cd: function" ] || fail "user shell: cd is not zoxide's"
 fi
 
@@ -99,8 +99,8 @@ fi
 
 # The git wrapper keeps every argument, agent shells skip it, clone installs nothing
 [ "$(user_zsh 'git rev-parse --sq-quote "" "a b"')" = " '' 'a b'" ] || fail "git wrapper drops empty args"
-agent_zsh 'whence -w git' | grep -q command || fail "agent shell still has the git wrapper"
-! user_zsh 'whence -f git' | grep -qE 'yarn|pnpm install|npm install|bun install' || fail "git clone still auto-installs"
+agent_zsh 'whence -w git' | grep command > /dev/null || fail "agent shell still has the git wrapper"
+! user_zsh 'whence -f git' | grep -E 'yarn|pnpm install|npm install|bun install' > /dev/null || fail "git clone still auto-installs"
 # Flags before the URL must not decide the cd target (`--depth 1` once meant cd 1)
 mkdir -p "$tmp/o/origin" "$tmp/w"
 git -C "$tmp/o/origin" init -q
@@ -112,9 +112,9 @@ out=$(user_zsh "cd $tmp/w && git clone -q --depth 1 file://$tmp/o/origin && pwd"
 # the separator, agent shells skip the config
 if need rg; then
   (cd "$repo" && RIPGREP_CONFIG_PATH=tilde/.ripgreprc rg -Hn fsmonitor tilde/.gitconfig) \
-    | grep -qE '^tilde/\.gitconfig:[0-9]+:' || fail "tilde/.ripgreprc output is not path:line:text"
+    | grep -E '^tilde/\.gitconfig:[0-9]+:' > /dev/null || fail "tilde/.ripgreprc output is not path:line:text"
   [ -z "$(agent_zsh 'echo -n $RIPGREP_CONFIG_PATH')" ] || fail "agent shell sets RIPGREP_CONFIG_PATH"
-  agent_zsh "cd $repo && rg -Hn fsmonitor tilde/.gitconfig" | grep -qE '^tilde/\.gitconfig:[0-9]+:' || fail "agent rg output is not path:line:text"
+  agent_zsh "cd $repo && rg -Hn fsmonitor tilde/.gitconfig" | grep -E '^tilde/\.gitconfig:[0-9]+:' > /dev/null || fail "agent rg output is not path:line:text"
 fi
 
 # No alias shadows the linker or zsh's where builtin
@@ -130,7 +130,7 @@ out=$(user_zsh "for d in $tmp/new $tmp/old $tmp/none; do zcompdump_is_stale \$d 
 
 # The prefix's zsh plugins load (source_prefix_plugin finds them under HOMEBREW_PREFIX)
 if [ -r "${HOMEBREW_PREFIX:-/opt/homebrew}/share/zsh-autosuggestions/zsh-autosuggestions.zsh" ]; then
-  user_zsh 'whence -w _zsh_autosuggest_start' | grep -q function || fail "zsh-autosuggestions did not load"
+  user_zsh 'whence -w _zsh_autosuggest_start' | grep function > /dev/null || fail "zsh-autosuggestions did not load"
 fi
 
 # Interactive shells keep the PATH they inherit (a login shell's .zprofile

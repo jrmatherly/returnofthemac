@@ -709,7 +709,7 @@ move_credential_config() {
   # --null prints key, newline, value, NUL: the first helper value is empty
   while IFS= read -r -d '' entry; do
     key=${entry%%$'\n'*} value=${entry#*$'\n'}
-    git config --file "$local_file" --get-all "$key" 2> /dev/null | grep -qxF -- "$value" \
+    git config --file "$local_file" --get-all "$key" 2> /dev/null | grep -xF -- "$value" > /dev/null \
       || git config --file "$local_file" --add "$key" "$value" || return 1
   done < <(git config --file "$tracked" --null --get-regexp '^credential\.')
   git config --file "$tracked" --name-only --get-regexp '^credential\.' | sed 's/\.[^.]*$//' | sort -u \

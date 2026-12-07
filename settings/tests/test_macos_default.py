@@ -108,10 +108,10 @@ entry = {"domain": "com.apple.dock", "host": "any", "path": None, "key": "tilesi
 fragment_path().write_text(FRAGMENT)
 assert macos_default.head_text() is None
 
-# Review Focus 5, with the real mise: a config with no macOS section prints {} and reads as unset
+# Review Focus 5, with the real mise: a config with no macOS section has no defaults entries and reads as unset
 if shutil.which("mise"):
     fragment_path().rename(tmp / "aside.toml")
-    assert mise.run_mise(["bootstrap", "macos", "defaults", "status", "--json"]).strip() == "{}"
+    assert macos_default.status_entries() == []
     v = MacosDefaultAdapter().read(dock)
     assert (v.value, v.source, v.drift) == (None, Source.UNSET, False)
     (tmp / "aside.toml").rename(fragment_path())

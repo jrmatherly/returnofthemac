@@ -44,7 +44,7 @@ while IFS= read -r key; do
   grep -qF "\"$key\" = " "$fragment" && continue
   grep -qF "\"${key%/*}\" = { permissions" "$installed" && continue
   # or is a seeded copy of a file its folder's symlink-each entry excludes
-  grep -F "\"${key%/*}\" = " "$installed" | grep -F 'mode = "symlink-each", exclude = [' | grep -qF "\"${key##*/}\"" \
+  grep -F "\"${key%/*}\" = " "$installed" | grep -F 'mode = "symlink-each", exclude = [' | grep -F "\"${key##*/}\"" > /dev/null \
     || fail "config.rotm-installed.toml declares $key, which redeclares nothing and is in no folder it makes real"
 done < <(sed -n 's/^"\([^"]*\)" = .*/\1/p' "$installed")
 # A redeclared symlink-each entry may only change its exclude list
@@ -60,7 +60,7 @@ while IFS= read -r f; do
     || fail "config.rotm-installed.toml seeds no copy of $f"
 done <<< "$tracked"
 # A symlink here would put app writes back in the checkout
-if grep -E '^"' "$installed" | grep -vE 'mode = "copy", create_if_missing = true|merge = |= \{ permissions = "[0-7]+" \}|mode = "symlink-each", exclude = ' | grep -q .; then
+if grep -E '^"' "$installed" | grep -vE 'mode = "copy", create_if_missing = true|merge = |= \{ permissions = "[0-7]+" \}|mode = "symlink-each", exclude = ' | grep . > /dev/null; then
   fail "config.rotm-installed.toml has an entry that is neither create_if_missing, merge, a real folder nor an exclude-only symlink-each"
 fi
 
@@ -122,7 +122,7 @@ snapshot() { (cd "$home" && find . \( -type l -o -type f \) -exec stat -f '%N %Y
 # Nothing here may reach the real HOME or read the clone's live mise config
 [ "$home" != "$HOME" ] && [ ! "$home" -ef "$HOME" ] || fail "the scratch HOME is the real HOME"
 only_scratch_config() {
-  ! m config ls --no-header 2>&1 | awk '{print $1}' | grep -qvF "$tmp/cfg/conf.d/" || fail "mise reads a config outside the scratch dir: $(m config ls 2>&1)"
+  ! m config ls --no-header 2>&1 | awk '{print $1}' | grep -vF "$tmp/cfg/conf.d/" > /dev/null || fail "mise reads a config outside the scratch dir: $(m config ls 2>&1)"
 }
 only_scratch_config
 

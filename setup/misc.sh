@@ -258,7 +258,7 @@ fi
 rustup="$prefix/opt/rustup/bin/rustup"
 if [ -x "$rustup" ] && { "$DOTFILES_DIR/bin/lib/rotm-modules" is-on agents || module_on devops Rust; }; then
   step Rust
-  if "$rustup" default 2> /dev/null | grep -q '^stable-'; then
+  if "$rustup" default 2> /dev/null | grep '^stable-' > /dev/null; then
     ok "stable is the default toolchain"
   elif capture "$rustup" default stable; then
     changed "stable set as the default toolchain"
@@ -302,7 +302,7 @@ elif command_exists codegraph; then
   if ! capture codegraph install --yes --target claude --location global --no-color; then
     failed "codegraph install failed — run it later: codegraph install --target claude"
   # Every file it reports unchanged
-  elif grep -q 'Claude Code:' <<< "$out" && ! grep 'Claude Code:' <<< "$out" | grep -qv 'Unchanged'; then
+  elif grep -q 'Claude Code:' <<< "$out" && ! grep 'Claude Code:' <<< "$out" | grep -v 'Unchanged' > /dev/null; then
     ok "already connected"
   else
     changed "connected to Claude Code (restart it to load the server)"
@@ -382,7 +382,7 @@ register_mcp() {
       expect+=("${env_args[i]}")
     done
     for line in "${expect[@]}"; do
-      if ! sed 's/^ *//' <<< "$existing" | grep -qxF -- "$line"; then
+      if ! sed 's/^ *//' <<< "$existing" | grep -xF -- "$line" > /dev/null; then
         mcp_warning "$label MCP server is registered differently (expected '$line') — re-register: claude mcp remove $name -s user && claude mcp add --scope user $name ${env_args[*]+"${env_args[*]}"} -- $*"
         mcp_differ=$((mcp_differ + 1))
         return 0
@@ -406,7 +406,7 @@ register_http_mcp() {
   working "MCP servers: $name"
   if existing=$("$claude_bin" mcp get "$name" 2> /dev/null); then
     # The whole "URL:" line, so the same URL with a query string added is drift
-    if sed 's/^ *//' <<< "$existing" | grep -qxF "URL: $url"; then
+    if sed 's/^ *//' <<< "$existing" | grep -xF "URL: $url" > /dev/null; then
       mcp_same=$((mcp_same + 1))
     else
       mcp_differ=$((mcp_differ + 1))
@@ -728,7 +728,7 @@ if ! command_exists dotnet; then
   ok "skipped: dotnet not found (install the dotnet-sdk cask first)"
 elif module_on cloud PowerShell; then
   step PowerShell
-  if dotnet tool list --global | grep -qi '^powershell[[:space:]]'; then
+  if dotnet tool list --global | grep -i '^powershell[[:space:]]' > /dev/null; then
     powershell_verb=update powershell_done=updated
   else
     powershell_verb=install powershell_done=installed

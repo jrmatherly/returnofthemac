@@ -228,7 +228,7 @@ check_true() {
 }
 has() { grep -Eq -- "$1" <<< "$screen"; }
 lacks() { ! has "$1"; }
-lacks_settings_restore() { ! grep -v -- --dry-run "$STATE/claude-config.log" | grep -q 'restore settings'; }
+lacks_settings_restore() { ! grep -v -- --dry-run "$STATE/claude-config.log" | grep 'restore settings' > /dev/null; }
 log_lacks() { ! grep -q -- "$1" "$DOTFILES"/logs/sysup-*.log; }
 run() {
   local rc=0
@@ -327,7 +327,7 @@ check_true "lint: a note about this Mac, not curated.toml, is not counted or lis
 once() { [ "$(grep -Ec -- "$1" <<< "$screen")" = 1 ]; }
 check_true "lint: each item listed once, in the summary" once '^    no description +mcp slack$'
 check_true "lint: an item keeps the colon after its kind" once '^    curated entry for unknown item +x:y$'
-after_notices() { sed -n '/^Notices$/,$p' <<< "$screen" | grep -Eq -- "$1"; }
+after_notices() { sed -n '/^Notices$/,$p' <<< "$screen" | grep -E -- "$1" > /dev/null; }
 check_true "lint: the items sit under Notices" after_notices '^    no description +mcp jira$'
 check_true "changes: a spinner is only its last frame in the log" grep -qx '◇  Repository cloned' "$DOTFILES"/logs/sysup-*.log
 check_true "changes: no spinner frames in the log" log_lacks 'Cloning'
@@ -411,7 +411,7 @@ run
 check_true "lock: a changed daemon lock alone is a change" has '^↻ Hindsight memory +hooks, runtime or daemon environment updated$'
 check_true "lock: a daemon that did not stop is a notice" has '^● Hindsight memory +the daemon did not stop and still runs the old environment; see the log$'
 check_true "undeclared: a notice with the command" has '^● packages prune +2 packages no config declares; review: mise bootstrap packages prune --dry-run$'
-only_dry_runs() { [ -s "$STATE/prune-args.log" ] && ! grep -v -- --dry-run "$STATE/prune-args.log" | grep -q .; }
+only_dry_runs() { [ -s "$STATE/prune-args.log" ] && ! grep -v -- --dry-run "$STATE/prune-args.log" | grep . > /dev/null; }
 check_true "undeclared: sysup never prunes" only_dry_runs
 check_true "undeclared: casks are reported too" grep -q -- '-m brew-cask' "$STATE/prune-args.log"
 rm -rf "$DOTFILES/logs" "$STATE/undeclared" "$STATE/hindsight-lock"
@@ -640,7 +640,7 @@ check_true "kegs: … and are not listed one by one" lacks '^    unlinked +share
 check_true "kegs: the summary names the removed version, once" once '^    removed +foo 1\.0$'
 check_true "kegs: … the repointed link" once '^    repointed +lib/a$'
 check_true "kegs: … and the removed link" once '^    unlinked +lib/b$'
-after_changed() { sed -n '/^Changed$/,$p' <<< "$screen" | grep -Eq -- "$1"; }
+after_changed() { sed -n '/^Changed$/,$p' <<< "$screen" | grep -E -- "$1" > /dev/null; }
 check_true "kegs: the names sit under Changed" after_changed '^    removed +foo 1\.0$'
 check_true "kegs: the old version is gone" [ ! -e "$HOMEBREW_PREFIX/Cellar/foo/1.0" ]
 check_true "kegs: … and the current one stays" [ -d "$HOMEBREW_PREFIX/Cellar/foo/2.0" ]

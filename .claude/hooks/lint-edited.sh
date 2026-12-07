@@ -65,7 +65,7 @@ gated=false
 if [[ $rel == setup.sh || $rel =~ ^setup/(tests/)?[^/]+\.sh$ || $rel =~ ^vscode/[^/]+\.sh$ || $rel =~ ^bin/lib/test-[^/]+$ || $rel =~ ^\.claude/hooks/[^/]+\.sh$ || $rel =~ ^\.claude/skills/[^/]+/[^/]+\.sh$ || $rel =~ ^tilde/\.claude/[^/]+\.sh$ ]]; then
   gated=true
 elif [[ $rel =~ ^bin/[^/]+$ && $rel != bin/license ]] \
-  && head -n 1 "$rel" | grep -Eq '^#!(/bin/(ba)?sh|/usr/bin/env (ba)?sh)$'; then
+  && head -n 1 "$rel" | grep -E '^#!(/bin/(ba)?sh|/usr/bin/env (ba)?sh)$' > /dev/null; then
   gated=true
 fi
 if [ "$gated" = true ]; then
