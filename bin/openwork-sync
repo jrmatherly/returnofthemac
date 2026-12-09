@@ -327,7 +327,7 @@ else
   fi
   body=$(jq -S --argjson mcp "$mcp" --argjson plugin "$plugins" --argjson ins "$instructions" --argjson perms "$perms" \
     --argjson agent "$agents" --argjson command "$commands" -n \
-    '{"$schema": "https://opencode.ai/config.json", agent: $agent, command: $command, instructions: $ins, mcp: $mcp, permissions: $perms, plugin: $plugin}')
+    '{"$schema": "https://opencode.ai/config.json", agents: $agent, commands: $command, instructions: $ins, mcp: {servers: $mcp}, permissions: $perms, plugins: $plugin}')
   new=$(printf '%s\n%s\n' "$banner" "$body")
   if [ "$new" != "$(cat "$jsonc" 2> /dev/null || true)" ]; then
     (umask 077 && printf '%s\n' "$new" > "$jsonc")
@@ -390,7 +390,7 @@ while IFS= read -r ws; do
 done < <([ ! -f "$server_json" ] || jq -r '.workspaces[]?.path // empty' "$server_json" 2> /dev/null || true)
 
 skills=$(find "$skills_dir" -mindepth 2 -maxdepth 2 -name "$marker" | wc -l | tr -d ' ')
-servers=$(jq -r '.mcp | length' <(sed 1d "$jsonc" 2> /dev/null) 2> /dev/null || echo 0)
+servers=$(jq -r '.mcp.servers | length' <(sed 1d "$jsonc" 2> /dev/null) 2> /dev/null || echo 0)
 if [ "$changes" -eq 0 ]; then
   echo "OpenWork unchanged ($skills skills, $servers MCP servers)"
 else

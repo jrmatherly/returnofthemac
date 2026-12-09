@@ -191,6 +191,8 @@ Run `opencode2 reload` (or restart OpenWork if `reload` does not affect the serv
 
 ### Task 5: v2 key names
 
+**Done 2026-12-09.** Same values under `agents`, `commands`, `plugins` and `mcp.servers`; Task 3 showed the engine already reads the old file in this form. Step 5 (live) is still open.
+
 **Files:**
 - Modify: `bin/openwork-sync:328-330` (the `body` jq) and `:340` (the server count)
 - Test: `bin/lib/test-openwork-sync` (every `.plugin`, `.mcp.<name>`, `.agent` and `.command` read of `$json`)

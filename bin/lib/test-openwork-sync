@@ -132,19 +132,19 @@ grep -q '^openwork-sync: plugk: its env, args, URL or headers may hold a secret,
 [ ! -e "$skills/offskill" ] || fail "a plugin disabled in Claude Code reached OpenWork"
 
 json=$(sed 1d "$home/opencode.jsonc")
-jq -e '.mcp.docs == {type: "remote", url: "https://example.test/mcp"}' <<< "$json" > /dev/null || fail "http server not mapped to remote, or a plugin server replaced the user's of the same name"
-jq -e '.mcp.plugdefault.url == "https://default.example/mcp" and .mcp.plugutm.url == "https://p.example/mcp?utm_source=plugin" and (.mcp | has("plugtoken") or has("plugk") or has("plugfrag") | not)' <<< "$json" > /dev/null \
+jq -e '.mcp.servers.docs == {type: "remote", url: "https://example.test/mcp"}' <<< "$json" > /dev/null || fail "http server not mapped to remote, or a plugin server replaced the user's of the same name"
+jq -e '.mcp.servers.plugdefault.url == "https://default.example/mcp" and .mcp.servers.plugutm.url == "https://p.example/mcp?utm_source=plugin" and (.mcp.servers | has("plugtoken") or has("plugk") or has("plugfrag") | not)' <<< "$json" > /dev/null \
   || fail "a plugin server's \${VAR:-default} was not expanded, a harmless query string was dropped, or a secret query parameter got through"
-jq -e '.agent == {"jstack:reviewer": {description: "Reviews code, read-only.", mode: "subagent", prompt: "You review code."}, "dup:reviewer": {description: "The other plugin'"'"'s", mode: "subagent", prompt: "Other."}}' <<< "$json" > /dev/null \
-  || fail "plugin agents are not subagents named <plugin>:<name> (no description means skipped): $(jq -c .agent <<< "$json")"
-jq -e '.command == {"jstack:crlf": {description: "CRLF", template: "Body"}, "jstack:git:commit": {description: "Commit staged work", template: "Commit: $ARGUMENTS"}}' <<< "$json" > /dev/null \
-  || fail "plugin commands are not commands named like Claude Code's: $(jq -c .command <<< "$json")"
-jq -e --arg r "$tmp/cache/jstack/v1" '.mcp.plugroot.command == [$r + "/bin/srv", "--root", $r]' <<< "$json" > /dev/null || fail "\${CLAUDE_PLUGIN_ROOT} was not expanded in a plugin server"
-jq -e --arg c "$tmp/bin/serena" '.mcp.serena.command == [$c, "start-mcp-server", "--context", "ide"]' <<< "$json" > /dev/null || fail "serena: bare command not resolved or context not ide"
-jq -e '.mcp | has("tokened") or has("hindsight") or has("argkey") or has("queried") or has("dburl") or has("dbenv") or has("tokurl") | not' <<< "$json" > /dev/null || fail "a secret-carrying or skipped server was written"
+jq -e '.agents == {"jstack:reviewer": {description: "Reviews code, read-only.", mode: "subagent", prompt: "You review code."}, "dup:reviewer": {description: "The other plugin'"'"'s", mode: "subagent", prompt: "Other."}}' <<< "$json" > /dev/null \
+  || fail "plugin agents are not subagents named <plugin>:<name> (no description means skipped): $(jq -c .agents <<< "$json")"
+jq -e '.commands == {"jstack:crlf": {description: "CRLF", template: "Body"}, "jstack:git:commit": {description: "Commit staged work", template: "Commit: $ARGUMENTS"}}' <<< "$json" > /dev/null \
+  || fail "plugin commands are not commands named like Claude Code's: $(jq -c .commands <<< "$json")"
+jq -e --arg r "$tmp/cache/jstack/v1" '.mcp.servers.plugroot.command == [$r + "/bin/srv", "--root", $r]' <<< "$json" > /dev/null || fail "\${CLAUDE_PLUGIN_ROOT} was not expanded in a plugin server"
+jq -e --arg c "$tmp/bin/serena" '.mcp.servers.serena.command == [$c, "start-mcp-server", "--context", "ide"]' <<< "$json" > /dev/null || fail "serena: bare command not resolved or context not ide"
+jq -e '.mcp.servers | has("tokened") or has("hindsight") or has("argkey") or has("queried") or has("dburl") or has("dbenv") or has("tokurl") | not' <<< "$json" > /dev/null || fail "a secret-carrying or skipped server was written"
 [ "$(stat -f %Lp "$home/opencode.jsonc")" = 600 ] || fail "opencode.jsonc is not owner-only"
 ! grep -q s3cret "$home/opencode.jsonc" || fail "a secret reached opencode.jsonc"
-jq -e '.mcp.other.command == ["/x/o", "--context", "claude-code"]' <<< "$json" > /dev/null || fail "the ide rewrite reached a server other than Serena"
+jq -e '.mcp.servers.other.command == ["/x/o", "--context", "claude-code"]' <<< "$json" > /dev/null || fail "the ide rewrite reached a server other than Serena"
 jq -e --arg i "$home/.claude/rules/global.md" '.instructions[0] == $i' <<< "$json" > /dev/null || fail "Claude Code's global rule is not the first instruction"
 ! grep -q -e scoped.md -e agents/instructions.md <<< "$json" || fail "a path-scoped rule or the Amp/Codex instructions reached opencode.jsonc"
 # shellcheck disable=SC2016 # $h is a jq variable
@@ -162,7 +162,7 @@ expected=$(jq -cS -n --arg h "$home" '[
   {action: "skill", resource: "morning", effect: "deny"}]')
 [ "$(jq -cS .permissions <<< "$json")" = "$expected" ] || fail "permissions are not Claude Code's in allow, ask, deny order with the Desktop-only skill denied last: $(jq -c .permissions <<< "$json")"
 own="$home/.config/openwork-sync"
-jq -e --arg h "$home/.hindsight/coding-agents" --arg r "$own/rtk" --arg c "$own/claude-hooks" '.plugin == [$h, $r, $c]' <<< "$json" > /dev/null || fail "the Hindsight, rtk and Claude hooks plugins are not listed"
+jq -e --arg h "$home/.hindsight/coding-agents" --arg r "$own/rtk" --arg c "$own/claude-hooks" '.plugins == [$h, $r, $c]' <<< "$json" > /dev/null || fail "the Hindsight, rtk and Claude hooks plugins are not listed"
 cmp -s "$own/claude-hooks/server.js" "$repo/agents/openwork-claude-hooks.js" || fail "the Claude hooks plugin is not the repo's adapter"
 # shellcheck disable=SC2016 # $sg and $cg are jq variables
 jq -e --arg sg "$tmp/cache/sg" --arg cg "$tmp/bin/codegraph" '.hooks == [
@@ -285,7 +285,7 @@ jq '.permissions.deny = [3]' "$home/.claude/settings.json" > "$tmp/s.json" && cp
 [ ! -e "$home/opencode.jsonc" ] || fail "a failed permission translation wrote opencode.jsonc"
 mv "$tmp/settings.keep" "$home/.claude/settings.json"
 sync > /dev/null || fail "a missing plugin registry failed the run"
-jq -e '.mcp.docs' <(sed 1d "$home/opencode.jsonc") > /dev/null || fail "a missing plugin registry left opencode.jsonc unwritten"
+jq -e '.mcp.servers.docs' <(sed 1d "$home/opencode.jsonc") > /dev/null || fail "a missing plugin registry left opencode.jsonc unwritten"
 
 # A dangling link at a skill path is not ours to replace
 version v3
