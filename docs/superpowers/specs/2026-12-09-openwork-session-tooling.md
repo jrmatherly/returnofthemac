@@ -12,6 +12,8 @@ Written 2026-12-09 from an OpenWork session in the Assay workspace (OpenWork 0.1
 
 ### 1. The built-in browser's page tools arrive one turn late
 
+Only sometimes: see "Audit in the dotfiles session" below.
+
 `browser_tabs` and `browser_open` add `browser_observe`, `browser_act`, `browser_extract` and `browser_handoff`. They appear on the next turn, not the current one: the tool list is fixed per turn. The `browser_tabs` tool description says so ("Opening or listing a tab adds the tools…"). Observed: on the turn that listed the tab only the two tools existed; on the next user message `browser_observe` read the live `assay.matherly.net/dashboard`. Opening the browser before the session started changed nothing.
 
 An earlier Assay session listed the tab, then asked a question with the question tool (which returns inside the same turn), concluded the tools "never loaded", and deferred a requested UI review. OpenWork's docs page ([Control the browser](https://openworklabs.com/docs/start-here/do-work-with-it/control-the-browser.md)) does not mention the timing. Nothing on this Mac records it, so every workspace can repeat the mistake.

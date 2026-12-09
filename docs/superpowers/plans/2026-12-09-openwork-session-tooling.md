@@ -36,7 +36,7 @@ Tasks 1, 2 and 3 are independent. Tasks 4 and 5 both edit `bin/openwork-sync` an
 ## Review Focus
 
 1. **A malformed or missing settings file.** A project's `.claude/settings.local.json` that is not JSON, or has a non-object `env`, must not stop any hook from running: that file contributes nothing and the others still apply. Pinned in Task 2's test.
-2. **A settings `env` that sets `PATH` or `CLAUDE_PROJECT_DIR`.** The adapter's own values must win, or a project could point hooks at other binaries. Pinned in Task 2's test.
+2. **A settings `env` that sets `PATH` or `CLAUDE_PROJECT_DIR`.** The adapter's own values must win, because hooks need its `PATH` to find their tools. This is not a security boundary: a project's `env` can still steer a hook through `BASH_ENV`, `NODE_OPTIONS` and the like, as it can in Claude Code. The boundary is the spec's trust argument (a workspace's `.opencode/` plugins already run). Pinned in Task 2's test.
 3. **A workspace whose `.opencode/` is tracked by git.** `openwork-sync` must never write a file a commit could publish (the repos are public). It skips the workspace and says so. Pinned in Task 4's test.
 4. **A plugin turned back on, or a workspace removed from OpenWork.** The deny rules must go away: the file `openwork-sync` wrote is rewritten without them, or deleted when nothing is off. A workspace path that no longer exists is skipped without an error. Pinned in Task 4's test.
 5. **A skill ID shipped by both an off plugin and an on plugin.** Denying it would hide the on plugin's skill. Such IDs are not denied. Pinned in Task 4's test.
@@ -44,6 +44,8 @@ Tasks 1, 2 and 3 are independent. Tasks 4 and 5 both edit `bin/openwork-sync` an
 ---
 
 ### Task 1: Browser rule
+
+**Done 2026-12-09** (`a059021`). The rule text changed in `85d4623`: in the implementing session the page tools were present from the first turn, so the rule says to check the tool list and end the turn only when they are missing. Step 5's pass condition becomes: the page tools are used directly when present, and there is no catalog search for another browser.
 
 **Files:**
 - Create: `tilde/.claude/rules/browsers.md`
@@ -77,6 +79,8 @@ Expected: `conventions: all checks passed`.
 - [ ] **Step 5 (live, after promotion and `openwork-sync`):** `jq '.instructions' <(sed 1d ~/opencode.jsonc)` lists `~/.claude/rules/browsers.md`. In a new OpenWork chat with a tab open, the prompt "Read the page in my browser tab" leads to `browser_tabs`, a plain reply, and `browser_observe` on the next message. Pass: no catalog search for another browser.
 
 ### Task 2: Hooks get Claude Code's `env`
+
+**Done 2026-12-09** (`65ad678`). After review, an empty `CLAUDE_CONFIG_DIR` falls back to `~/.claude`, and `null` and object values are skipped. Step 7 (live) is still open.
 
 **Files:**
 - Modify: `agents/openwork-claude-hooks.js:14-56`

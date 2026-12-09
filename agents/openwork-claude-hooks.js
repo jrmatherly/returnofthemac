@@ -37,7 +37,7 @@ function settingsEnv(dir) {
   const env = {}
   for (const file of [
     join(
-      process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude'),
+      process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'),
       'settings.json'
     ),
     join(dir, '.claude', 'settings.json'),
@@ -46,7 +46,8 @@ function settingsEnv(dir) {
     try {
       const vars = JSON.parse(readFileSync(file, 'utf8')).env
       if (vars && typeof vars === 'object' && !Array.isArray(vars))
-        for (const [k, v] of Object.entries(vars)) env[k] = String(v)
+        for (const [k, v] of Object.entries(vars))
+          if (v !== null && typeof v !== 'object') env[k] = String(v)
     } catch {}
   }
   return env
