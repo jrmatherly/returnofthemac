@@ -62,6 +62,8 @@ version() {
   "plugdefault": {"type": "http", "url": "${OW_TEST_UNSET:-https://default.example/mcp}"},
   "plugutm": {"type": "http", "url": "https://p.example/mcp?utm_source=plugin"},
   "plugtoken": {"type": "http", "url": "https://p.example/mcp?api_token=s3cret"},
+  "plugk": {"type": "http", "url": "https://p.example/mcp?k=s3cret"},
+  "plugfrag": {"type": "http", "url": "https://p.example/mcp#token=s3cret"},
   "plugroot": {"command": "${CLAUDE_PLUGIN_ROOT}/bin/srv", "args": ["--root", "${CLAUDE_PLUGIN_ROOT}"]},
   "docs": {"type": "http", "url": "https://plugin.example/docs"}
 }}
@@ -71,6 +73,7 @@ EOF
   mkdir -p "$v/agents" "$v/commands/git" "$tmp/cache/dup/agents"
   printf -- '---\nname: reviewer\ndescription: >\n  Reviews code,\n  read-only.\ntools: Read, Grep\nmodel: sonnet\n---\nYou review code.\n' > "$v/agents/rev.md"
   printf -- '---\nname: nodesc\n---\nNo description.\n' > "$v/agents/nodesc.md"
+  printf -- '---\nname: reviewer\ndescription: Same name\n---\nSecond.\n' > "$v/agents/rev2.md"
   printf -- '---\r\ndescription: CRLF\r\n---\r\nBody\r\n' > "$v/commands/crlf.md"
   printf -- '---\ndescription: "Commit staged work"\nallowed-tools: Bash(git *)\n---\nCommit: $ARGUMENTS\n' > "$v/commands/git/commit.md"
   printf -- '---\nname: reviewer\ndescription: The other plugin\x27s\n---\nOther.\n' > "$tmp/cache/dup/agents/rev.md"
@@ -119,6 +122,7 @@ grep -q "has the name of a skill already linked" "$tmp/err" || fail "a duplicate
 grep -q 'missing@nowhere is enabled in Claude Code but not installed' "$tmp/err" || fail "an uninstalled plugin was not reported"
 grep -q 'no-such-command-xyz is not on PATH' "$tmp/err" || fail "an unresolvable command was not reported"
 grep -q 'permission rule WebFetch(domain:x.example) has no OpenWork equivalent' "$tmp/err" || fail "a deny rule with no engine equivalent was dropped without a warning"
+grep -q 'jstack@jrmatherly-skills has two agents named reviewer, kept the first' "$tmp/err" || fail "two agents of one name in a plugin were not reported"
 [ -d "$skills/j-mode" ] && [ ! -L "$skills/j-mode" ] || fail "j-mode is not a real folder (the Library skips links)"
 [ "$(cat "$skills/j-mode/references/a.md")" = ref ] || fail "references/ does not resolve"
 [ "$(cat "$skills/j-mode/SKILL.md")" = "j-mode v1" ] || fail "SKILL.md does not point at v1"
@@ -128,7 +132,7 @@ grep -q 'permission rule WebFetch(domain:x.example) has no OpenWork equivalent' 
 
 json=$(sed 1d "$home/opencode.jsonc")
 jq -e '.mcp.docs == {type: "remote", url: "https://example.test/mcp"}' <<< "$json" > /dev/null || fail "http server not mapped to remote, or a plugin server replaced the user's of the same name"
-jq -e '.mcp.plugdefault.url == "https://default.example/mcp" and .mcp.plugutm.url == "https://p.example/mcp?utm_source=plugin" and (.mcp | has("plugtoken") | not)' <<< "$json" > /dev/null \
+jq -e '.mcp.plugdefault.url == "https://default.example/mcp" and .mcp.plugutm.url == "https://p.example/mcp?utm_source=plugin" and (.mcp | has("plugtoken") or has("plugk") or has("plugfrag") | not)' <<< "$json" > /dev/null \
   || fail "a plugin server's \${VAR:-default} was not expanded, a harmless query string was dropped, or a secret query parameter got through"
 jq -e '.agent == {"jstack:reviewer": {description: "Reviews code, read-only.", mode: "subagent", prompt: "You review code."}, "dup:reviewer": {description: "The other plugin'"'"'s", mode: "subagent", prompt: "Other."}}' <<< "$json" > /dev/null \
   || fail "plugin agents are not subagents named <plugin>:<name> (no description means skipped): $(jq -c .agent <<< "$json")"

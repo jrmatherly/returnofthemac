@@ -125,8 +125,9 @@ for dest in "$skills_dir"/*/; do
 done
 
 # MCP servers and instructions. A server whose env names, args, env values or
-# URL look like a secret (a name, user:password@ in a URL, or a query parameter
-# named like one) stays out, and the file is owner-only (it sits in $HOME).
+# URL look like a secret (a name, user:password@, a fragment, or a query
+# parameter other than tracking or version ones such as utm_source) stays out,
+# and the file is owner-only (it sits in $HOME).
 # Bare commands become absolute paths because an app launched from Finder
 # has no mise PATH.
 # any earlier banner of this script counts as its own
@@ -162,7 +163,11 @@ else
         entry=$(jq -cn --arg kind "$kind" --arg d "$desc" --arg b "$(md_body "$md")" '
           if $kind == "agent" then {description: $d, mode: "subagent", prompt: $b} else {description: $d, template: $b} end')
         if [ "$kind" = agent ]; then
-          agents=$(jq -c --arg n "$name" --argjson e "$entry" 'if has($n) then . else .[$n] = $e end' <<< "$agents")
+          if jq -e --arg n "$name" 'has($n)' <<< "$agents" > /dev/null; then
+            warn "$id has two agents named ${name#*:}, kept the first"
+            continue
+          fi
+          agents=$(jq -c --arg n "$name" --argjson e "$entry" '.[$n] = $e' <<< "$agents")
         else
           commands=$(jq -c --arg n "$name" --argjson e "$entry" 'if has($n) then . else .[$n] = $e end' <<< "$commands")
         fi
@@ -186,7 +191,8 @@ else
       and ((.value.env // {}) | keys | any(test($secret; "i")) | not)
       and ((.value.args // []) | map(tostring) | any(test($secret; "i") or test("://[^/@]*@")) | not)
       and ((.value.env // {}) | map(tostring) | any(test("://[^/@]*@")) | not)
-      and ((.value.url // "") | tostring | (test("://[^/?#]*@") or (split("?")[1] // "" | split("&") | map(split("=")[0]) | any(test($secret; "i")))) | not)
+      and ((.value.url // "") | tostring | (test("://[^/?#]*@") or test("#")
+        or (split("?")[1] // "" | split("&") | map(select(. != "") | split("=")[0]) | any(test("^(utm_[a-z]+|ref|source|v|version|lang)$") | not))) | not)
       and ((.value.headers // {}) | length == 0)))
     | from_entries' <<< "$servers")
   mcp='{}'
