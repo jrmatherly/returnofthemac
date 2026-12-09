@@ -11,6 +11,8 @@
 "brew-cask:coderabbit" = "latest" # CodeRabbit AI code review CLI (free on OSS repos)
 # Telemetry is opt-in; RTK_TELEMETRY_DISABLED in zsh/env.zsh blocks it anyway
 "brew:rtk" = "latest" # Compacts command output for coding agents (Claude Code hook: setup/misc.sh)
+# Updates itself; setup and sysup configure it with bin/openwork-sync
+"brew-cask:openwork" = "latest" # OpenWork desktop app (OpenCode engine) for chats and coding
 
 [tools]
 # CodeGraph — code-graph CLI + MCP server for AI agents

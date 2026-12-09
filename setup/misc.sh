@@ -886,7 +886,7 @@ if [ -x "$claude_bin" ] && module_on claude 'Claude Code config'; then
   fi
 fi
 
-# OpenWork (not a mise cask): its OpenCode engine reads neither Claude plugins
+# OpenWork (the agents module's cask): its OpenCode engine reads neither Claude plugins
 # nor ~/.config/opencode/opencode.json, so bin/openwork-sync gives it the
 # plugin skills in agents/openwork-plugins.txt and ~/opencode.jsonc. After the
 # restore above, which installs the plugins; sysup reruns it after updates.
