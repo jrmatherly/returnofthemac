@@ -25,12 +25,14 @@ fail() {
 
 home="$tmp/home" dots="$tmp/dots"
 mkdir -p "$home/.claude/plugins" "$home/.claude/rules" "$dots/agents" "$tmp/bin"
+cp "$repo/agents/openwork-claude-hooks.js" "$dots/agents/"
 # Claude Code's rules: one for every session, one scoped to paths
 echo "# Verify first" > "$home/.claude/rules/global.md"
 printf -- '---\npaths:\n  - "*.py"\n---\n# Python\n' > "$home/.claude/rules/scoped.md"
 # Claude Code's permissions, one of each form the translation handles
 cat > "$home/.claude/settings.json" << 'EOF'
-{"enabledPlugins": {"missing@nowhere": true, "jstack@jrmatherly-skills": true, "dup@market": true, "off@market": false},
+{"enabledPlugins": {"missing@nowhere": true, "jstack@jrmatherly-skills": true, "dup@market": true, "off@market": false, "security-guidance@claude-plugins-official": true},
+"hooks": {"UserPromptSubmit": [{"hooks": [{"type": "command", "command": "codegraph prompt-hook"}]}]},
 "permissions": {
   "allow": ["Bash(git status:*)", "mcp__plugin_chrome-devtools-mcp_chrome-devtools__take_snapshot", "Skill(remember:*)", "WebSearch"],
   "ask": ["Bash(curl *)", "mcp__rea__capture_*"],
@@ -72,7 +74,17 @@ EOF
   printf -- '---\ndescription: "Commit staged work"\nallowed-tools: Bash(git *)\n---\nCommit: $ARGUMENTS\n' > "$v/commands/git/commit.md"
   printf -- '---\nname: reviewer\ndescription: The other plugin\x27s\n---\nOther.\n' > "$tmp/cache/dup/agents/rev.md"
   mkdir -p "$tmp/cache/off/skills/offskill" && echo "off" > "$tmp/cache/off/skills/offskill/SKILL.md"
-  printf '{"plugins":{"jstack@jrmatherly-skills":[{"scope":"user","installPath":"%s"}],"dup@market":[{"scope":"user","installPath":"%s"}],"off@market":[{"scope":"user","installPath":"%s"}]}}' "$v" "$tmp/cache/dup" "$tmp/cache/off" > "$home/.claude/plugins/installed_plugins.json"
+  # a hook plugin: two hooks the adapter runs, one with an if:, one in the background, one other event
+  mkdir -p "$tmp/cache/sg/hooks"
+  cat > "$tmp/cache/sg/hooks/hooks.json" << 'EOF'
+{"hooks": {
+  "UserPromptSubmit": [{"hooks": [{"type": "command", "command": "sh ${CLAUDE_PLUGIN_ROOT}/p.sh"}]}],
+  "PostToolUse": [{"matcher": "Edit|Write", "hooks": [{"type": "command", "command": "sh ${CLAUDE_PLUGIN_ROOT}/e.sh", "timeout": 30}]},
+    {"matcher": "Bash", "hooks": [{"type": "command", "command": "x", "if": "Bash(git*)"}, {"type": "command", "command": "y", "asyncRewake": true}]}],
+  "Stop": [{"hooks": [{"type": "command", "command": "z"}]}]
+}}
+EOF
+  printf '{"plugins":{"jstack@jrmatherly-skills":[{"scope":"user","installPath":"%s"}],"dup@market":[{"scope":"user","installPath":"%s"}],"off@market":[{"scope":"user","installPath":"%s"}],"security-guidance@claude-plugins-official":[{"scope":"user","installPath":"%s"}]}}' "$v" "$tmp/cache/dup" "$tmp/cache/off" "$tmp/cache/sg" > "$home/.claude/plugins/installed_plugins.json"
 }
 cat > "$home/.claude.json" << 'EOF'
 {"mcpServers": {
@@ -142,7 +154,41 @@ expected=$(jq -cS -n --arg h "$home" '[
   {action: "skill", resource: "morning", effect: "deny"}]')
 [ "$(jq -cS .permissions <<< "$json")" = "$expected" ] || fail "permissions are not Claude Code's in allow, ask, deny order with the Desktop-only skill denied last: $(jq -c .permissions <<< "$json")"
 own="$home/.config/openwork-sync"
-jq -e --arg h "$home/.hindsight/coding-agents" --arg r "$own/rtk" '.plugin == [$h, $r]' <<< "$json" > /dev/null || fail "the Hindsight and rtk plugins are not listed"
+jq -e --arg h "$home/.hindsight/coding-agents" --arg r "$own/rtk" --arg c "$own/claude-hooks" '.plugin == [$h, $r, $c]' <<< "$json" > /dev/null || fail "the Hindsight, rtk and Claude hooks plugins are not listed"
+cmp -s "$own/claude-hooks/server.js" "$repo/agents/openwork-claude-hooks.js" || fail "the Claude hooks plugin is not the repo's adapter"
+# shellcheck disable=SC2016 # $sg and $cg are jq variables
+jq -e --arg sg "$tmp/cache/sg" --arg cg "$tmp/bin/codegraph" '.hooks == [
+  {event: "UserPromptSubmit", command: ($cg + " prompt-hook"), label: "CodeGraph"},
+  {event: "UserPromptSubmit", matcher: "", command: ("sh " + $sg + "/p.sh"), timeout: 60, root: $sg, label: "security-guidance"},
+  {event: "PostToolUse", matcher: "Edit|Write", command: ("sh " + $sg + "/e.sh"), timeout: 30, root: $sg, label: "security-guidance"}]
+  and (.path | test("/mise/shims:"))' "$own/claude-hooks/hooks.json" > /dev/null \
+  || fail "hooks.json is not CodeGraph's prompt hook plus the plugin's runnable hooks (no if:, no background, no other event): $(cat "$own/claude-hooks/hooks.json")"
+# The adapter itself, with a stand-in engine: a prompt hook's context is added
+# to the session, an edit hook gets Claude Code's JSON and its context lands in
+# the tool result, a hook that does not match the tool does not run
+ad="$tmp/adapter"
+mkdir -p "$ad"
+cp "$repo/agents/openwork-claude-hooks.js" "$ad/server.js"
+echo '{"type":"module"}' > "$ad/package.json"
+cat > "$ad/hooks.json" << EOF
+{"path": "/usr/bin:/bin", "hooks": [
+  {"event": "UserPromptSubmit", "command": "printf '{\"hookSpecificOutput\":{\"additionalContext\":\"PROMPT-CTX\"}}'", "label": "t"},
+  {"event": "PostToolUse", "matcher": "Edit|Write", "command": "cat > '$ad/stdin.json'; echo EDIT-NOTE", "label": "t"},
+  {"event": "PostToolUse", "matcher": "Bash", "command": "echo SHELL-NOTE", "label": "t"}]}
+EOF
+seen=$(cd "$ad" && PATH="/usr/bin:/bin:$(dirname "$(command -v node)")" node --input-type=module -e "
+const hooks = {}; const injected = []
+const ctx = { location: { directory: '$ad' },
+  session: { hook: async (n, f) => { hooks[n] = f }, synthetic: async (s) => { injected.push(s.text) } },
+  tool: { hook: async (n, f) => { hooks[n] = f } } }
+await (await import('$ad/server.js')).default.setup(ctx)
+await hooks.prompt({ sessionID: 's1', prompt: { text: 'hi' } })
+const ev = { tool: 'edit', sessionID: 's1', status: 'completed', input: { path: '/x.js', oldString: 'a', newString: 'b' }, result: { output: 'Edited', content: [{ type: 'text', text: 'Edited' }] } }
+await hooks['execute.after'](ev)
+console.log(JSON.stringify({ injected, output: ev.result.output, items: ev.result.content.length }))")
+[ "$seen" = '{"injected":["PROMPT-CTX"],"output":"Edited\n\nEDIT-NOTE","items":2}' ] || fail "the hooks adapter did not inject the prompt context or append only the matching edit hook's note: $seen"
+jq -e '.hook_event_name == "PostToolUse" and .tool_name == "Edit" and .tool_input == {file_path: "/x.js", old_string: "a", new_string: "b"}' "$ad/stdin.json" > /dev/null \
+  || fail "an edit hook did not get Claude Code's JSON: $(cat "$ad/stdin.json")"
 grep -qF "file://$home/.config/opencode/plugins/rtk.ts" "$own/rtk/server.js" || fail "the rtk wrapper does not re-export rtk.ts"
 jq -e --arg c "$own/opencode/AGENTS.md" '.instructions[1] == $c' <<< "$json" > /dev/null || fail "CodeGraph's OpenCode instructions are not listed"
 

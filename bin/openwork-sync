@@ -25,6 +25,8 @@ banner="// Written by openwork-sync from Claude Code's settings, plugins and ~/.
 skip_servers='["hindsight"]'
 hindsight_plugin="$HOME/.hindsight/coding-agents"
 rtk_plugin="$HOME/.config/opencode/plugins/rtk.ts"
+# Plugins whose Claude Code hooks agents/openwork-claude-hooks.js runs in OpenWork
+hook_plugins="security-guidance@claude-plugins-official"
 # What openwork-sync generates: the rtk wrapper and CodeGraph's OpenCode files
 own_dir="$HOME/.config/openwork-sync"
 
@@ -219,18 +221,49 @@ else
     instructions=$(jq -c --arg i "$rule" '. + [$i]' <<< "$instructions")
   done
   [ ! -d "$hindsight_plugin" ] || plugins=$(jq -c --arg p "$hindsight_plugin" '. + [$p]' <<< "$plugins")
-  # rtk owns rtk.ts (setup's `rtk init --opencode` rewrites it). The engine loads
-  # a plugin only from a folder with an entry file, so this one re-exports it.
-  if [ -f "$rtk_plugin" ]; then
-    wrapper="$own_dir/rtk"
-    mkdir -p "$wrapper"
-    for pair in "package.json"$'\t''{"type":"module"}' "server.js"$'\t'"export { default } from \"file://$rtk_plugin\";"; do
-      if [ "$(cat "$wrapper/${pair%%$'\t'*}" 2> /dev/null || true)" != "${pair#*$'\t'}" ]; then
-        printf '%s\n' "${pair#*$'\t'}" > "$wrapper/${pair%%$'\t'*}"
+  # A plugin of ours: a folder with an entry file, the only form the engine loads.
+  wrap() {
+    local dir="$own_dir/$1" pair
+    mkdir -p "$dir"
+    for pair in "package.json"$'\t''{"type":"module"}' "server.js"$'\t'"$2"; do
+      if [ "$(cat "$dir/${pair%%$'\t'*}" 2> /dev/null || true)" != "${pair#*$'\t'}" ]; then
+        printf '%s\n' "${pair#*$'\t'}" > "$dir/${pair%%$'\t'*}"
         changes=$((changes + 1))
       fi
     done
-    plugins=$(jq -c --arg p "$wrapper" '. + [$p]' <<< "$plugins")
+    plugins=$(jq -c --arg p "$dir" '. + [$p]' <<< "$plugins")
+  }
+  # rtk owns rtk.ts (setup's `rtk init --opencode` rewrites it); this re-exports it.
+  [ ! -f "$rtk_plugin" ] || wrap rtk "export { default } from \"file://$rtk_plugin\";"
+  # Claude Code hooks, run by agents/openwork-claude-hooks.js: CodeGraph's prompt
+  # hook and those of the enabled plugins in $hook_plugins, for the two events
+  # it handles. A hook that runs in the background (asyncRewake) or only under
+  # an `if:` condition stays out.
+  hooks='[]'
+  cg=$(command -v codegraph || true)
+  if [ -n "$cg" ] && [ -e "$settings" ] \
+    && jq -e '[.hooks.UserPromptSubmit[]?.hooks[]?.command] | any(startswith("codegraph prompt-hook"))' "$settings" > /dev/null; then
+    hooks=$(jq -c --arg c "$cg prompt-hook" '. + [{event: "UserPromptSubmit", command: $c, label: "CodeGraph"}]' <<< "$hooks")
+  fi
+  for id in $hook_plugins; do
+    { [ -e "$settings" ] && [ -e "$registry" ] && jq -e --arg id "$id" '.enabledPlugins[$id] == true' "$settings" > /dev/null; } || continue
+    root=$(jq -r --arg id "$id" '.plugins[$id] // [] | map(select(.scope == "user")) | .[0].installPath // empty' "$registry")
+    [ -f "$root/hooks/hooks.json" ] || continue
+    hooks=$(jq -c --arg root "$root" --arg label "${id%@*}" --slurpfile f "$root/hooks/hooks.json" '. + [$f[0].hooks // {} | to_entries[]
+      | select(.key == "UserPromptSubmit" or .key == "PostToolUse") | .key as $e | .value[] | (.matcher // "") as $m
+      | .hooks[] | select(.type == "command" and (.asyncRewake | not) and (has("if") | not))
+      | {event: $e, matcher: $m, command: (.command | gsub("\\$\\{CLAUDE_PLUGIN_ROOT\\}"; $root)), timeout: (.timeout // 60), root: $root, label: $label}]' <<< "$hooks")
+  done
+  adapter="$DOTFILES/agents/openwork-claude-hooks.js"
+  if [ "$hooks" != '[]' ] && [ -f "$adapter" ]; then
+    # the engine's PATH has no mise or Homebrew, which the hooks' commands use
+    hooks_json=$(jq -S --argjson h "$hooks" --arg p "${MISE_DATA_DIR:-$HOME/.local/share/mise}/shims:${HOMEBREW_PREFIX:-/opt/homebrew}/bin:$HOME/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin" -n '{path: $p, hooks: $h}')
+    mkdir -p "$own_dir/claude-hooks"
+    if [ "$(cat "$own_dir/claude-hooks/hooks.json" 2> /dev/null || true)" != "$hooks_json" ]; then
+      printf '%s\n' "$hooks_json" > "$own_dir/claude-hooks/hooks.json"
+      changes=$((changes + 1))
+    fi
+    wrap claude-hooks "$(cat "$adapter")"
   fi
   # CodeGraph's instructions for OpenCode, where the tool is named
   # codegraph_codegraph_explore; its installer keeps the text current. A
