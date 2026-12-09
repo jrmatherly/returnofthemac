@@ -135,7 +135,7 @@ json=$(sed 1d "$home/opencode.jsonc")
 jq -e '.mcp.servers.docs == {type: "remote", url: "https://example.test/mcp"}' <<< "$json" > /dev/null || fail "http server not mapped to remote, or a plugin server replaced the user's of the same name"
 jq -e '.mcp.servers.plugdefault.url == "https://default.example/mcp" and .mcp.servers.plugutm.url == "https://p.example/mcp?utm_source=plugin" and (.mcp.servers | has("plugtoken") or has("plugk") or has("plugfrag") | not)' <<< "$json" > /dev/null \
   || fail "a plugin server's \${VAR:-default} was not expanded, a harmless query string was dropped, or a secret query parameter got through"
-jq -e '.agents == {"jstack:reviewer": {description: "Reviews code, read-only.", mode: "subagent", prompt: "You review code."}, "dup:reviewer": {description: "The other plugin'"'"'s", mode: "subagent", prompt: "Other."}}' <<< "$json" > /dev/null \
+jq -e '.agents == {"jstack:reviewer": {description: "Reviews code, read-only.", mode: "subagent", system: "You review code."}, "dup:reviewer": {description: "The other plugin'"'"'s", mode: "subagent", system: "Other."}}' <<< "$json" > /dev/null \
   || fail "plugin agents are not subagents named <plugin>:<name> (no description means skipped): $(jq -c .agents <<< "$json")"
 jq -e '.commands == {"jstack:crlf": {description: "CRLF", template: "Body"}, "jstack:git:commit": {description: "Commit staged work", template: "Commit: $ARGUMENTS"}}' <<< "$json" > /dev/null \
   || fail "plugin commands are not commands named like Claude Code's: $(jq -c .commands <<< "$json")"
@@ -227,7 +227,7 @@ echo '{"permissions": []}' > "$ws/w4/.opencode/opencode.jsonc"
 jq -n --arg w "$ws" '{workspaces: [{path: ($w + "/w1")}, {path: ($w + "/w2")}, {path: ($w + "/w3")}, {path: ($w + "/w4")}]}' > "$tmp/server.json"
 sync > /dev/null || fail "a workspace sync exited non-zero"
 w1="$ws/w1/.opencode/opencode.jsonc"
-[ -f "$w1" ] && [ "$(head -n 1 "$w1")" = "// Written by openwork-sync from this project's .claude/settings.local.json; edits are overwritten." ] \
+[ -f "$w1" ] && [ "$(head -n 1 "$w1")" = "// Written by openwork-sync from this project's .claude settings; edits are overwritten." ] \
   || fail "w1's .opencode/opencode.jsonc is missing or has no banner"
 jq -e '.permissions == [{action: "skill", resource: "j-mode", effect: "deny"}]' <(sed 1d "$w1") > /dev/null \
   || fail "w1 does not deny exactly j-mode (how is shipped by an enabled plugin, reflect is the user's): $(sed 1d "$w1")"
@@ -240,6 +240,18 @@ grep -qF "$ws/w4/.opencode/opencode.jsonc was not written by openwork-sync, left
 echo '{"enabledPlugins": {"jstack@jrmatherly-skills": true}}' > "$ws/w1/.claude/settings.local.json"
 [ "$(sync)" = "OpenWork updated (2 skills, 7 MCP servers)" ] || fail "turning a plugin back on was not counted as a change"
 [ ! -e "$w1" ] || fail "w1's skill list was kept after its plugin was turned back on"
+# an unreadable project settings file keeps the last list; a .opencode/ that
+# is no longer ignored loses the file this script wrote there
+echo '{"enabledPlugins": {"jstack@jrmatherly-skills": false}}' > "$ws/w1/.claude/settings.local.json"
+sync > /dev/null && [ -f "$w1" ] || fail "w1's skill list was not written again"
+echo 'not json' > "$ws/w1/.claude/settings.local.json"
+sync > /dev/null
+[ -f "$w1" ] || fail "an unreadable project settings file removed w1's skill list"
+grep -qF "openwork-sync: could not read $ws/w1/.claude/settings.local.json, kept its skill list" "$tmp/err" || fail "an unreadable project settings file was not reported"
+echo '{"enabledPlugins": {"jstack@jrmatherly-skills": false}}' > "$ws/w1/.claude/settings.local.json"
+rm "$ws/w1/.gitignore"
+sync > /dev/null
+[ ! -e "$w1" ] || fail "a skill list was left in a .opencode/ git no longer ignores"
 rm "$tmp/server.json"
 
 [ "$(sync)" = "OpenWork unchanged (2 skills, 7 MCP servers)" ] || fail "a second run was not idempotent"

@@ -161,7 +161,7 @@ else
         # Claude Code loads no agent without a description
         [ "$kind" = command ] || [ -n "$desc" ] || continue
         entry=$(jq -cn --arg kind "$kind" --arg d "$desc" --arg b "$(md_body "$md")" '
-          if $kind == "agent" then {description: $d, mode: "subagent", prompt: $b} else {description: $d, template: $b} end')
+          if $kind == "agent" then {description: $d, mode: "subagent", system: $b} else {description: $d, template: $b} end')
         if [ "$kind" = agent ]; then
           if jq -e --arg n "$name" 'has($n)' <<< "$agents" > /dev/null; then
             warn "$id has two agents named ${name#*:}, kept the first"
@@ -341,7 +341,7 @@ fi
 # the workspace's .opencode/opencode.jsonc denies them. The engine appends a
 # project's permissions to ~/opencode.jsonc's, so this holds only those denies.
 server_json="${OPENWORK_SERVER_JSON:-$HOME/.config/openwork/server.json}"
-ws_banner="// Written by openwork-sync from this project's .claude/settings.local.json; edits are overwritten."
+ws_banner="// Written by openwork-sync from this project's .claude settings; edits are overwritten."
 # synced_skills <plugin id>: its skills that are in the shared folder
 synced_skills() {
   local root src
@@ -355,6 +355,15 @@ synced_skills() {
 while IFS= read -r ws; do
   [ -d "$ws" ] || continue
   out="$ws/.opencode/opencode.jsonc"
+  # an unreadable file would read as "nothing off" and lift the denies
+  bad=''
+  for f in "$ws/.claude/settings.json" "$ws/.claude/settings.local.json"; do
+    [ ! -e "$f" ] || jq empty "$f" 2> /dev/null || bad="$f"
+  done
+  if [ -n "$bad" ]; then
+    warn "could not read $bad, kept its skill list"
+    continue
+  fi
   # on: true after user, project and local settings; off: false in the project's two
   plugs=$(for f in "$settings" "$ws/.claude/settings.json" "$ws/.claude/settings.local.json"; do
     jq -c 'if (.enabledPlugins | type) == "object" then .enabledPlugins else {} end' "$f" 2> /dev/null || echo '{}'
@@ -375,6 +384,10 @@ while IFS= read -r ws; do
   fi
   if git -C "$ws" rev-parse --is-inside-work-tree > /dev/null 2>&1 && ! git -C "$ws" check-ignore -q .opencode/opencode.jsonc; then
     warn "$ws/.opencode is not git-ignored, skipped its skill list"
+    if [ "$mine" = 1 ]; then
+      rm "$out"
+      changes=$((changes + 1))
+    fi
     continue
   fi
   if [ -e "$out" ] && [ "$mine" = 0 ]; then

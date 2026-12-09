@@ -4,7 +4,7 @@ Written 2026-11-14. This page lists the plans in this folder that are not finish
 
 ## Open plans
 
-[OpenWork session tooling](2026-12-09-openwork-session-tooling.md), written 2026-12-09 from an Assay OpenWork session and reviewed against the code the same day. Its [spec](../specs/2026-12-09-openwork-session-tooling.md) holds the evidence. Tasks 1, 2 and 3 are independent; Task 3 is a probe in the live OpenWork that gates Tasks 4 and 5.
+[OpenWork session tooling](2026-12-09-openwork-session-tooling.md), written 2026-12-09 from an Assay OpenWork session and reviewed against the code the same day. Its [spec](../specs/2026-12-09-openwork-session-tooling.md) holds the evidence. All five tasks are implemented and reviewed; each task's live check (after promotion, `rotm update` and `openwork-sync`) is still open, and the plan moves to `completed/` once they pass.
 
 [Quieter updates and a keg cleanup](completed/2026-11-16-quieter-updates-and-keg-cleanup.md) finished on 2026-11-17 and was promoted to `stable` at `f02ffbb`: a `rotm update` or `sysup` run that changed nothing says so in a few lines, a held mise release is a quiet `◷ mise hold` line, and `sysup` removes the Homebrew versions an earlier upgrade replaced (`bin/lib/brew-keg-cleanup`).
 

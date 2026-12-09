@@ -149,7 +149,7 @@ Run `opencode2 reload` (or restart OpenWork if `reload` does not affect the serv
 
 ### Task 4: Per-project skill denies
 
-**Done 2026-12-09.** Two changes from the steps below: only skills that `openwork-sync` put in the shared folder (its marker) are denied, so a user skill of the same name (`reflect` in the test) stays visible; and the file holds only the project's denies (Task 3: appended). Review Focus 4 is met for a plugin turned back on, not for a workspace removed from OpenWork, whose git-ignored file stays until the workspace is added back and synced. All four workspaces on this Mac git-ignore `.opencode/` and hold no foreign `opencode.jsonc`.
+**Done 2026-12-09.** Two changes from the steps below: only skills that `openwork-sync` put in the shared folder (its marker) are denied, so a user skill of the same name (`reflect` in the test) stays visible; and the file holds only the project's denies (Task 3: appended). Review Focus 4 is met for a plugin turned back on, not for a workspace removed from OpenWork, whose git-ignored file stays until the workspace is added back and synced. After review: an unreadable project settings file keeps the last list (with a warning), and a `.opencode/` that stops being ignored loses the file this script wrote there. A skill that an off and an on plugin both ship stays visible as whichever copy the shared folder holds. All four workspaces on this Mac git-ignore `.opencode/` and hold no foreign `opencode.jsonc`.
 
 **Files:**
 - Modify: `bin/openwork-sync` (a new section after the `~/opencode.jsonc` write, before the summary at line 339; header comment line 3)
@@ -159,7 +159,7 @@ Run `opencode2 reload` (or restart OpenWork if `reload` does not affect the serv
 **Interfaces:**
 - Consumes: Task 3 (a).
 - Reads: the workspace list `jq -r '.workspaces[].path' "${OPENWORK_SERVER_JSON:-$HOME/.config/openwork/server.json}"`, the variable existing for the test. For each path, the `enabledPlugins` entries set to `false` in `<path>/.claude/settings.json` and `<path>/.claude/settings.local.json`, local winning, as `claude-stack` writes them.
-- Produces: `<path>/.opencode/opencode.jsonc`, first line `// Written by openwork-sync from this project's .claude/settings.local.json; edits are overwritten.`, then `{"$schema": "https://opencode.ai/config.json", "permissions": RULES}`. RULES is one `{"action": "skill", "resource": ID, "effect": "deny"}` per skill ID, sorted, where the IDs are the folder names under `<installPath>/skills/` of each plugin off in that project (user-scope `installPath` from the registry, as line 117's loop finds it), minus any ID that a plugin still on in that project also ships. If Task 3 found "replaced", RULES is the global `$perms` followed by those denies.
+- Produces: `<path>/.opencode/opencode.jsonc`, first line `// Written by openwork-sync from this project's .claude settings; edits are overwritten.`, then `{"$schema": "https://opencode.ai/config.json", "permissions": RULES}`. RULES is one `{"action": "skill", "resource": ID, "effect": "deny"}` per skill ID, sorted, where the IDs are the folder names under `<installPath>/skills/` of each plugin off in that project (user-scope `installPath` from the registry, as line 117's loop finds it), minus any ID that a plugin still on in that project also ships. If Task 3 found "replaced", RULES is the global `$perms` followed by those denies.
 - Behaviour:
   - Skip a path that does not exist, without a message.
   - Write only when `git -C <path> check-ignore -q .opencode/opencode.jsonc` succeeds, or `<path>` is not in a git repository. Otherwise warn `openwork-sync: <path>/.opencode is not git-ignored, skipped its skill list`.
@@ -191,7 +191,7 @@ Run `opencode2 reload` (or restart OpenWork if `reload` does not affect the serv
 
 ### Task 5: v2 key names
 
-**Done 2026-12-09.** Same values under `agents`, `commands`, `plugins` and `mcp.servers`; Task 3 showed the engine already reads the old file in this form. Step 5 (live) is still open.
+**Done 2026-12-09.** The values move under `agents`, `commands`, `plugins` and `mcp.servers`, and an agent's body becomes `system` (v2 drops `prompt` there; review caught that it would have left all 47 plugin subagents without instructions). Task 3 showed the engine already reads the old file in this form. Step 5 (live) is still open, and also checks that `GET /api/config` shows a `system` on each entry of `~/opencode.jsonc`'s `agents`.
 
 **Files:**
 - Modify: `bin/openwork-sync:328-330` (the `body` jq) and `:340` (the server count)
