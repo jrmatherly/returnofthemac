@@ -2,11 +2,11 @@
 #
 # Manage Hindsight's local long-term memory for Claude Code and Codex (the hook package, its daemon and ~/.hindsight/coding-agent.json).
 #
-# - Install the pinned hook package when it's missing, sync the daemon's locked environment (hindsight/uv.lock) into ~/.hindsight/daemon-env, then merge this repo's defaults into the config (setup/misc.sh runs this):
+# - Install the pinned hook package when it's missing, sync the daemon's locked environment (hindsight/uv.lock) into ~/.hindsight/daemon-env, merge this repo's defaults into the config, and install the login item that starts the daemon (setup/misc.sh runs this):
 #
 # `hindsight-memory init`
 #
-# - Re-run the pinned installer, re-sync the daemon's environment (stopping the daemon when its lock changed) and report a newer npm release (`sysup` runs this):
+# - Re-run the pinned installer, re-sync the daemon's environment (restarting the daemon when its lock changed), refresh the login item and report a newer npm release (`sysup` runs this):
 #
 # `hindsight-memory upgrade`
 #
@@ -22,11 +22,11 @@
 #
 # `hindsight-memory survey {{on|off}}`
 #
-# - Show the daemon, the config, the last 24 h of model calls per bank and model, and the plugin log:
+# - Show the daemon, the login item, the config, the last 24 h of model calls per bank and model, and the plugin log:
 #
 # `hindsight-memory status`
 #
-# - Remove the hooks and the MCP server and stop the daemon (the config is kept aside as coding-agent.json.uninstalled, the memory database stays; `init` restores both):
+# - Remove the hooks, the MCP server and the login item and stop the daemon (the config is kept aside as coding-agent.json.uninstalled, the memory database stays; `init` restores both):
 #
 # `hindsight-memory uninstall`
 #
@@ -45,6 +45,7 @@
 #   HINDSIGHT_MEMORY_NPM        instead of npm
 #   HINDSIGHT_MEMORY_UV         instead of uv
 #   HINDSIGHT_DAEMON_ENV        instead of ~/.hindsight/daemon-env
+#   HINDSIGHT_MEMORY_LAUNCHCTL  instead of launchctl
 #
 # License: MIT
 
@@ -57,6 +58,9 @@ EMBED_VERSION=$(sed -n 's/.*"hindsight-embed==\([^"]*\)".*/\1/p' "$repo/hindsigh
 
 cfg=${HINDSIGHT_CONFIG:-$HOME/.hindsight/coding-agent.json}
 env_dir=${HINDSIGHT_DAEMON_ENV:-$HOME/.hindsight/daemon-env}
+agent_label=com.returnofthemac.hindsight-daemon
+agent_plist=$HOME/Library/LaunchAgents/$agent_label.plist
+launchctl_cmd=${HINDSIGHT_MEMORY_LAUNCHCTL:-launchctl}
 # shellcheck disable=SC2206 # each override is a command plus arguments, split on purpose
 {
   installer=(${HINDSIGHT_MEMORY_INSTALLER:-npx -y @vectorize-io/hindsight-coding-agents@$CODING_AGENTS_VERSION})
@@ -214,6 +218,8 @@ cmd_init() {
   sync_env
   merge_defaults
   [ "$had_lock$env_changed" != 11 ] || stop_daemon
+  ensure_agent
+  [ "$had_lock$env_changed" != 11 ] || restart_daemon
 }
 
 # A daemon left running would keep old code in memory over a .venv whose files
@@ -242,12 +248,79 @@ stop_daemon() {
   warning "the coding-agent daemon did not stop and still runs the old environment; stop it with: ${embed[*]} -p coding-agent daemon stop"
 }
 
+# The login item starts the daemon through the vendor's own starter (which exits
+# at once when /health answers), so the daemon belongs to launchd rather than to
+# whichever app's hook started it. OpenWork's engine takes a daemon it started
+# down when it quits, and its proxy env (NO_PROXY's "[::1]") crashes one at
+# startup. No KeepAlive: a hook stops a daemon whose /health stalls, and a
+# launchd restart would race that hook's own start on the shared Postgres.
+# Returns 1 when the plist is already current.
+write_agent() {
+  local prefix=${HOMEBREW_PREFIX:-/opt/homebrew} env_xml new
+  # the same provider and models app-launched Claude Code gets from its settings env
+  env_xml=$(jq -r '.env // {} | to_entries[] | select(.key | startswith("HINDSIGHT_"))
+    | "    <key>\(.key | @html)</key><string>\(.value | @html)</string>"' "$repo/agents/claude-settings.json")
+  new=$(
+    cat << EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>$agent_label</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/env</string><string>node</string>
+    <string>$HOME/.hindsight/coding-agents/dist/daemon-start.js</string>
+    <string>--harness</string><string>launchd</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key><string>$prefix/opt/rustup/bin:$prefix/bin:$HOME/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+$env_xml
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>AbandonProcessGroup</key><true/>
+</dict>
+</plist>
+EOF
+  )
+  [ "$new" != "$(cat "$agent_plist" 2> /dev/null)" ] || return 1
+  mkdir -p "$(dirname "$agent_plist")"
+  printf '%s\n' "$new" > "$agent_plist"
+}
+
+# Writes and loads the login item; loading runs it, which starts a stopped
+# daemon, and sets agent_loaded so restart_daemon does not start a second one
+agent_loaded=0
+ensure_agent() {
+  local domain
+  domain=gui/$(id -u)
+  if write_agent || ! "$launchctl_cmd" print "$domain/$agent_label" > /dev/null 2>&1; then
+    "$launchctl_cmd" bootout "$domain/$agent_label" 2> /dev/null || true
+    if "$launchctl_cmd" bootstrap "$domain" "$agent_plist"; then
+      agent_loaded=1
+    else
+      warning "the login item did not load; run: launchctl bootstrap $domain $agent_plist"
+    fi
+  fi
+}
+
+# After stop_daemon and ensure_agent: start it again from the new environment
+# now, not at the next hook. Never before the stop: a start and a stop running
+# together on the shared Postgres broke a start (2026-12-09)
+restart_daemon() {
+  [ "$agent_loaded" = 0 ] || return 0
+  "$launchctl_cmd" kickstart "gui/$(id -u)/$agent_label" > /dev/null || true
+}
+
 cmd_upgrade() {
   local latest newest
   run_installer || fail "the installer failed; the config is unchanged"
   sync_env
   merge_defaults
   [ "$env_changed" != 1 ] || stop_daemon
+  ensure_agent
+  [ "$env_changed" != 1 ] || restart_daemon
   # pack --dry-run resolves the newest version npm's min-release-age allows today
   # (it fetches the tarball to do so); `npm view` ignores that setting and named
   # 0.8.3 a week before the pin could install it (checked 2026-10-29)
@@ -301,6 +374,11 @@ cmd_status() {
     return
   fi
   "${embed[@]}" -p coding-agent daemon status || true
+  if "$launchctl_cmd" print "gui/$(id -u)/$agent_label" > /dev/null 2>&1; then
+    echo "login item: loaded ($agent_plist)"
+  else
+    echo "login item: not loaded; run: hindsight-memory init"
+  fi
   need_config
   jq '{serverMode, disabled, optInOnly, optInPaths, codebaseSurvey}' "$cfg"
   api="http://127.0.0.1:$(jq -r '.apiPort // 9077' "$cfg")"
@@ -324,6 +402,8 @@ cmd_status() {
 
 cmd_uninstall() {
   "${installer[@]}" uninstall "${harnesses[@]}" || fail "the vendor uninstall failed"
+  "$launchctl_cmd" bootout "gui/$(id -u)/$agent_label" 2> /dev/null || true
+  rm -f "$agent_plist"
   "${embed[@]}" -p coding-agent daemon stop || warning "the coding-agent daemon did not stop (it may not be running)"
   [ ! -f "$cfg" ] || mv "$cfg" "$aside"
 }

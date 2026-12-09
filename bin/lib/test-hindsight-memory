@@ -35,6 +35,8 @@ export HINDSIGHT_MEMORY_EMBED="$HOME/bin/embed"
 export HINDSIGHT_MEMORY_NPM="$HOME/bin/npm"
 export HINDSIGHT_MEMORY_UV="$HOME/bin/uv"
 export HINDSIGHT_DAEMON_ENV="$HOME/.hindsight/daemon-env"
+export HINDSIGHT_MEMORY_LAUNCHCTL="$HOME/bin/launchctl"
+plist="$HOME/Library/LaunchAgents/com.returnofthemac.hindsight-daemon.plist"
 # for the timeout stub; the script reaches every other stub through its override
 PATH="$HOME/bin:$PATH"
 cfg=$HINDSIGHT_CONFIG
@@ -51,6 +53,16 @@ if [ "$1" = install ]; then
   mv "$HINDSIGHT_CONFIG.s" "$HINDSIGHT_CONFIG"
 fi
 exit 0
+EOF
+# launchd as far as the script sees it: a job is loaded between bootstrap and bootout
+cat > "$HOME/bin/launchctl" << 'EOF'
+#!/bin/bash
+echo "${1:-}" >> "$HOME/launchctl.log"
+case ${1:-} in
+  print) [ -e "$HOME/agent-loaded" ] ;;
+  bootstrap) touch "$HOME/agent-loaded" ;;
+  bootout) rm -f "$HOME/agent-loaded" ;;
+esac
 EOF
 cat > "$HOME/bin/embed" << 'EOF'
 #!/bin/bash
@@ -117,11 +129,20 @@ check_true "init runs the installer once with both harnesses" hm init
 check "installer args" "install claude-code codex --server daemon" "$(cat "$HOME/installer.log")"
 check "init writes the default paths" '["~/dev"]' "$(jq -c .optInPaths "$cfg")"
 check "init writes the other defaults" "daemon true false $embed_version false pages H */6 * * * 10 redact" "$(jq -r '[.serverMode, .optInOnly, .autoUpdate, .embedVersion, .codebaseSurvey, .autoInject, .pageTriggerCron, .pageRefreshEveryTurns, .defaultBankConfig.memory_defense.rules[0].action] | join(" ")' "$cfg")"
+check "init loads the login item" bootstrap "$(grep -vx -e print -e bootout "$HOME/launchctl.log")"
+check_true "the login item is a valid plist" plutil -lint -s "$plist"
+check "it runs the vendor's starter" "/usr/bin/env node $HOME/.hindsight/coding-agents/dist/daemon-start.js --harness launchd" "$(plutil -extract ProgramArguments json -o - "$plist" | jq -r 'join(" ")')"
+check "with rustup's cargo first on its PATH" "${HOMEBREW_PREFIX:-/opt/homebrew}/opt/rustup/bin" "$(plutil -extract EnvironmentVariables.PATH raw -o - "$plist" | cut -d: -f1)"
+check "and the Hindsight settings of the Claude settings env, nothing else" \
+  "$(jq -cS '.env | with_entries(select(.key | startswith("HINDSIGHT_")))' "$repo/agents/claude-settings.json")" \
+  "$(plutil -extract EnvironmentVariables json -o - "$plist" | jq -cS 'del(.PATH)')"
+check "it starts at login and launchd never restarts it" "true none" "$(plutil -extract RunAtLoad raw -o - "$plist") $(plutil -extract KeepAlive raw -o - "$plist" 2> /dev/null || echo none)"
 check "init writes the tool guide line" true "$(jq '.toolGuideExtra | startswith("Memory is a past record")' "$cfg")"
 jq '.optInPaths = ["~/work"]' "$cfg" > "$cfg.t" && mv "$cfg.t" "$cfg"
 check_true "init again keeps the edited list and skips the installer" hm init
 check "edited list kept" '["~/work"]' "$(jq -c .optInPaths "$cfg")"
 check "installer not rerun by init" 1 "$(wc -l < "$HOME/installer.log" | tr -d ' ')"
+check "an unchanged, loaded login item is not reloaded" 1 "$(grep -c bootstrap "$HOME/launchctl.log")"
 jq '.embedVersion = "9.9.9"' "$cfg" > "$cfg.t" && mv "$cfg.t" "$cfg"
 check_true "init resets embedVersion to the pin" hm init
 check "embedVersion follows the pin" "$embed_version" "$(jq -r .embedVersion "$cfg")"
@@ -152,6 +173,12 @@ check_true "an init that built the first environment left the daemon alone" bash
 echo older > "$HINDSIGHT_DAEMON_ENV/.synced"
 check "init on a changed lock reports the change" "daemon environment updated" "$(hm init | grep 'daemon environment')"
 check "init on a changed lock stops the daemon once" 1 "$(grep -c -- '-p coding-agent daemon stop' "$HOME/embed.log")"
+check "… and starts it again through the login item" kickstart "$(tail -1 "$HOME/launchctl.log")"
+echo older > "$HINDSIGHT_DAEMON_ENV/.synced"
+rm "$plist"
+: > "$HOME/launchctl.log"
+hm init > /dev/null
+check "a changed lock and a changed login item: stopped, then loaded, which starts it once" "bootout bootstrap" "$(grep -vx print "$HOME/launchctl.log" | paste -sd' ' -)"
 : > "$HOME/embed.log"
 check "upgrade, lock unchanged" ok "$(hm upgrade > /dev/null && echo ok)"
 check "no daemon stop when the lock is unchanged" 0 "$(grep -c 'daemon stop' "$HOME/embed.log" || true)"
@@ -217,6 +244,7 @@ check_true "status says when the daemon is unreachable" bash -c '"$0" status | g
 check_true "uninstall calls the vendor uninstall and stops the daemon" hm uninstall
 check "uninstall args" "uninstall claude-code codex" "$(tail -1 "$HOME/installer.log")"
 check "daemon stopped" "-p coding-agent daemon stop" "$(tail -1 "$HOME/embed.log")"
+check_true "uninstall unloads and removes the login item" test ! -e "$HOME/agent-loaded" -a ! -e "$plist"
 check_true "uninstall sets the config aside so sysup skips it" test ! -e "$cfg" -a -f "$cfg.uninstalled"
 check "status after uninstall says so instead of failing" "uninstalled (config kept at $cfg.uninstalled; run: hindsight-memory init)" "$(hm status)"
 check_true "init after uninstall restores the config and reruns the installer" hm init
