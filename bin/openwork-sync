@@ -35,6 +35,17 @@ command -v jq > /dev/null || {
 
 changes=0
 warn() { echo "openwork-sync: $*" >&2; }
+# front_field <file.md> <key>: a frontmatter value, a folded (>, |) one joined on one line
+front_field() {
+  awk -v key="$2" 'NR == 1 && $0 == "---" { fm = 1; next }
+    fm && $0 == "---" { exit }
+    fm && on { if ($0 ~ /^[ \t]/) { sub(/^[ \t]+/, ""); v = v (v == "" ? "" : " ") $0; next } on = 0 }
+    fm && index($0, key ":") == 1 { v = substr($0, length(key) + 2); sub(/^[ \t]+/, "", v)
+      if (v ~ /^[>|][-+]?$/ || v == "") { on = 1; v = "" } else { gsub(/^["\047]|["\047]$/, "", v) } }
+    END { print v }' "$1"
+}
+# md_body <file.md>: the text after the frontmatter
+md_body() { awk 'NR == 1 && $0 == "---" { fm = 1; next } fm == 1 && $0 == "---" { fm = 2; next } fm != 1' "$1"; }
 
 # An unreadable input would read as "nothing installed" and prune every skill
 # or server, so stop before changing anything.
@@ -122,12 +133,38 @@ if [ -e "$jsonc" ] && [[ "$(head -n 1 "$jsonc")" != "// Written by openwork-sync
 else
   # Each enabled Claude Code plugin's servers (.mcp.json, or mcpServers in its
   # plugin.json), with ${CLAUDE_PLUGIN_ROOT} and ${VAR:-default} expanded as
-  # Claude Code does; a user server of the same name wins.
-  servers='{}'
+  # Claude Code does; a user server of the same name wins. Its agents become
+  # subagents and its commands commands, named <plugin>:<name> as Claude Code
+  # names them, which also keeps them off the engine's own (explore, plan, init).
+  # shortcut: an agent's tools: list and model are dropped, so it runs with the
+  # session's tools and model; a command's allowed-tools are ignored too.
+  servers='{}' agents='{}' commands='{}'
   if [ -e "$settings" ] && [ -e "$registry" ]; then
     while read -r id; do
       root=$(jq -r --arg id "$id" '.plugins[$id] // [] | map(select(.scope == "user")) | .[0].installPath // empty' "$registry")
       [ -n "$root" ] || continue
+      while IFS= read -r md; do
+        case "$md" in "$root"/agents/*) kind="agent" ;; *) kind="command" ;; esac
+        if [ "$kind" = agent ]; then
+          name=$(front_field "$md" name)
+          [ -n "$name" ] || name=$(basename "$md" .md)
+          name="${id%@*}:$name"
+        else
+          name=${md#"$root"/commands/}
+          name=${name%.md}
+          name="${id%@*}:${name//\//:}"
+        fi
+        desc=$(front_field "$md" description)
+        # Claude Code loads no agent without a description
+        [ "$kind" = command ] || [ -n "$desc" ] || continue
+        entry=$(jq -cn --arg kind "$kind" --arg d "$desc" --arg b "$(md_body "$md")" '
+          if $kind == "agent" then {description: $d, mode: "subagent", prompt: $b} else {description: $d, template: $b} end')
+        if [ "$kind" = agent ]; then
+          agents=$(jq -c --arg n "$name" --argjson e "$entry" 'if has($n) then . else .[$n] = $e end' <<< "$agents")
+        else
+          commands=$(jq -c --arg n "$name" --argjson e "$entry" 'if has($n) then . else .[$n] = $e end' <<< "$commands")
+        fi
+      done < <(find "$root/agents" "$root/commands" -name '*.md' -type f 2> /dev/null | sort)
       for f in "$root/.mcp.json" "$root/.claude-plugin/plugin.json"; do
         [ -f "$f" ] || continue
         servers=$(jq -c --arg root "$root" --slurpfile f "$f" '
@@ -235,8 +272,9 @@ else
           | .resource |= (if test("/") then . else "**/" + . end)]
       + [$desk[] | {action: "skill", resource: ., effect: "deny"}]' "$settings" 2> /dev/null) \
     || perms=$(jq -c '[.[] | {action: "skill", resource: ., effect: "deny"}]' <<< "$desktop_only")
-  body=$(jq -S --argjson mcp "$mcp" --argjson plugin "$plugins" --argjson ins "$instructions" --argjson perms "$perms" -n \
-    '{"$schema": "https://opencode.ai/config.json", instructions: $ins, mcp: $mcp, permissions: $perms, plugin: $plugin}')
+  body=$(jq -S --argjson mcp "$mcp" --argjson plugin "$plugins" --argjson ins "$instructions" --argjson perms "$perms" \
+    --argjson agent "$agents" --argjson command "$commands" -n \
+    '{"$schema": "https://opencode.ai/config.json", agent: $agent, command: $command, instructions: $ins, mcp: $mcp, permissions: $perms, plugin: $plugin}')
   new=$(printf '%s\n%s\n' "$banner" "$body")
   if [ "$new" != "$(cat "$jsonc" 2> /dev/null || true)" ]; then
     (umask 077 && printf '%s\n' "$new" > "$jsonc")

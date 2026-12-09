@@ -65,6 +65,12 @@ version() {
 }}
 EOF
   mkdir -p "$tmp/cache/dup/skills/how" && echo "dup how" > "$tmp/cache/dup/skills/how/SKILL.md"
+  # agents and commands: one of each form the conversion handles, and a name both plugins use
+  mkdir -p "$v/agents" "$v/commands/git" "$tmp/cache/dup/agents"
+  printf -- '---\nname: reviewer\ndescription: >\n  Reviews code,\n  read-only.\ntools: Read, Grep\nmodel: sonnet\n---\nYou review code.\n' > "$v/agents/rev.md"
+  printf -- '---\nname: nodesc\n---\nNo description.\n' > "$v/agents/nodesc.md"
+  printf -- '---\ndescription: "Commit staged work"\nallowed-tools: Bash(git *)\n---\nCommit: $ARGUMENTS\n' > "$v/commands/git/commit.md"
+  printf -- '---\nname: reviewer\ndescription: The other plugin\x27s\n---\nOther.\n' > "$tmp/cache/dup/agents/rev.md"
   mkdir -p "$tmp/cache/off/skills/offskill" && echo "off" > "$tmp/cache/off/skills/offskill/SKILL.md"
   printf '{"plugins":{"jstack@jrmatherly-skills":[{"scope":"user","installPath":"%s"}],"dup@market":[{"scope":"user","installPath":"%s"}],"off@market":[{"scope":"user","installPath":"%s"}]}}' "$v" "$tmp/cache/dup" "$tmp/cache/off" > "$home/.claude/plugins/installed_plugins.json"
 }
@@ -110,6 +116,10 @@ json=$(sed 1d "$home/opencode.jsonc")
 jq -e '.mcp.docs == {type: "remote", url: "https://example.test/mcp"}' <<< "$json" > /dev/null || fail "http server not mapped to remote, or a plugin server replaced the user's of the same name"
 jq -e '.mcp.plugdefault.url == "https://default.example/mcp" and .mcp.plugutm.url == "https://p.example/mcp?utm_source=plugin" and (.mcp | has("plugtoken") | not)' <<< "$json" > /dev/null \
   || fail "a plugin server's \${VAR:-default} was not expanded, a harmless query string was dropped, or a secret query parameter got through"
+jq -e '.agent == {"jstack:reviewer": {description: "Reviews code, read-only.", mode: "subagent", prompt: "You review code."}, "dup:reviewer": {description: "The other plugin'"'"'s", mode: "subagent", prompt: "Other."}}' <<< "$json" > /dev/null \
+  || fail "plugin agents are not subagents named <plugin>:<name> (no description means skipped): $(jq -c .agent <<< "$json")"
+jq -e '.command == {"jstack:git:commit": {description: "Commit staged work", template: "Commit: $ARGUMENTS"}}' <<< "$json" > /dev/null \
+  || fail "plugin commands are not commands named like Claude Code's: $(jq -c .command <<< "$json")"
 jq -e --arg r "$tmp/cache/jstack/v1" '.mcp.plugroot.command == [$r + "/bin/srv", "--root", $r]' <<< "$json" > /dev/null || fail "\${CLAUDE_PLUGIN_ROOT} was not expanded in a plugin server"
 jq -e --arg c "$tmp/bin/serena" '.mcp.serena.command == [$c, "start-mcp-server", "--context", "ide"]' <<< "$json" > /dev/null || fail "serena: bare command not resolved or context not ide"
 jq -e '.mcp | has("tokened") or has("hindsight") or has("argkey") or has("queried") or has("dburl") or has("dbenv") or has("tokurl") | not' <<< "$json" > /dev/null || fail "a secret-carrying or skipped server was written"
