@@ -36,6 +36,8 @@ fix="$tmp/clone"
 export STATE="$tmp/state" HOMEBREW_PREFIX="$tmp/nobrew"
 # A caller's own values would reach the mise stub and fail the assertions on its log
 unset MISE_GITHUB_TOKEN MISE_DISABLE_TOOLS DOTFILES DOTFILES_DIR DOTFILES_SKIP_CODEGRAPH DOTFILES_SETUP_LOG DOTFILES_SETUP_VERBOSE STUB_MISE_VERSION DOTFILES_YES MISE_DATA_DIR ROTM_UPDATE ROTM_UPDATE_OUTPUT HINDSIGHT_CONFIG HINDSIGHT_DAEMON_ENV VSCODE_SETTINGS_ENV VSCODE_SETTINGS_DIR
+# as in CI: a caller's TERM colours the marks the checks match on a pty
+unset TERM
 mkdir -p "$fix/setup" "$fix/bin/lib" "$fix/tilde/.config/gh" "$fix/tilde/.config/mise" "$tmp/bin" "$tmp/other"
 cp "$repo/setup.sh" "$fix/setup.sh"
 cp "$repo/setup/mise-floor.sh" "$fix/setup/mise-floor.sh"
@@ -1141,7 +1143,8 @@ case "$1 $2" in
     name=$1; shift
     while [ "$1" = -e ]; do echo "$2" >> "$reg/$name"; shift 2; done
     shift; cmd=$1; shift
-    printf "Command: %s\nArgs:%s\n" "$cmd" "${*:+ $*}" >> "$reg/$name" ;;
+    echo "Command: $cmd" >> "$reg/$name"
+    [ $# -eq 0 ] || echo "Args: $*" >> "$reg/$name" ;;
 esac'
   cp "$tmp/mbin/claude" "$HOME/.local/bin/claude"
   mstub "$tmp/mbin/mise" '[ "$1" != where ] || echo "$HOME/ts"'
@@ -1151,6 +1154,9 @@ esac'
   mstub "$HOME/.local/bin/scrapling" "echo 'The dependencies are already installed'"
   mstub "$HOME/.local/bin/browser-use" "printf '{\n  \"enabled\": false\n}\n'"
   mstub "$tmp/mbin/rtk" "echo '  settings.json: hook already present'"
+  # REA's server takes no args, the case `claude mcp get` prints without an Args line
+  mkdir -p "$HOME/.local/share/mise/shims" "$HOMEBREW_PREFIX/opt/ghidra/libexec"
+  mstub "$HOME/.local/share/mise/shims/rea"
   mstub "$tmp/mbin/supabase" "echo 'Telemetry is disabled.'"
   mstub "$tmp/mbin/dotnet" "case \"\$*\" in 'tool list'*) echo 'powershell 7.6.10 pwsh' ;; 'tool update'*) echo \"Tool 'powershell' (version '7.6.10') is already installed.\" ;; dev-certs*) echo 'A trusted certificate was found' ;; esac"
   mstub "$tmp/mbin/npm"
@@ -1176,8 +1182,8 @@ check_true "unchanged: every line is a step's result, none a change or a failure
 check_true "unchanged: one line per step" [ -z "$(grep '^✔' <<< "$out" | cut -c5-22 | sort | uniq -d)" ]
 # SnippetsLab's helper has a fixed path under /Applications, so its registration
 # counts only on a Mac that has the app: CI's runner does not
-mcp_n=7
-[ ! -x /Applications/SnippetsLab.app/Contents/Helpers/lab ] || mcp_n=8
+mcp_n=8
+[ ! -x /Applications/SnippetsLab.app/Contents/Helpers/lab ] || mcp_n=9
 check_true "unchanged: the registrations are one line with a count" has "^✔ MCP servers +$mcp_n registered\$"
 check_true "unchanged: the catalog is its counts" has '^✔ catalog +411 skills, 45 commands, 216 agents, 43 MCP servers, 74 plugins$'
 check_true "unchanged: … and one line for its lint notes" has '^● catalog +2 lint notes \(listed in the log\)$'
@@ -1197,6 +1203,14 @@ ROTM_WARNINGS_FILE="$STATE/warnings" quiet_misc
 check_true "a registration that differs: counted" has "^● MCP servers +$mcp_n registered, 1 registered differently\$"
 check_true "a registration that differs: … with the command to fix it" has '^● MCP servers +Serena MCP server is registered differently .* claude mcp remove serena'
 check_true "a registration that differs: … listed for setup.sh" grep -q '^Serena MCP server is registered differently' "$STATE/warnings"
+settled
+quiet_misc
+printf 'Command: %s\nArgs:\n' "$mfix/bin/rea-mcp" > "$STATE/mcp/rea"
+quiet_misc
+check_true "a server with no args, as Claude Code before 2.1.340 prints it: registered" has "^✔ MCP servers +$mcp_n registered\$"
+printf 'Command: %s\nArgs: --stale\n' "$mfix/bin/rea-mcp" > "$STATE/mcp/rea"
+quiet_misc
+check_true "a server with no args that gained one: registered differently" has "^● MCP servers +REA MCP server is registered differently \(expected 'Args:'\)"
 settled
 mstub "$mfix/bin/install-iosevka-code" "seq 1 20; echo 'curl: (6) could not resolve host'; exit 1"
 : > "$STATE/warnings"

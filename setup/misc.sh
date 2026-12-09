@@ -362,8 +362,9 @@ mcp_summary() {
 # alone; one that differs (a `rea setup` registration, a moved binary, a
 # changed env path) gets a warning with the command to re-register, since
 # `claude mcp add` refuses to overwrite and a silent keep would hide the drift.
-# `claude mcp get` prints indented "Command: …", "Args: …" (bare "Args:" when
-# none) and "KEY=value" lines; each is matched as a whole line.
+# `claude mcp get` prints indented "Command: …", "Args: …" and "KEY=value"
+# lines; each is matched as a whole line. For a server with no args, Claude
+# Code 2.1.340 prints no Args line where older versions print a bare "Args:".
 # Usage: register_mcp <name> <label> [-e KEY=VALUE]... -- <command> [args...]
 register_mcp() {
   local name="$1" label="$2" existing line i
@@ -377,7 +378,10 @@ register_mcp() {
   working "MCP servers: $name"
   if existing=$("$claude_bin" mcp get "$name" 2> /dev/null); then
     local args="${*:2}"
-    local -a expect=("Command: $1" "Args:${args:+ $args}")
+    local -a expect=("Command: $1")
+    if [ -n "$args" ] || sed 's/^ *//' <<< "$existing" | grep -E '^Args: .' > /dev/null; then
+      expect+=("Args:${args:+ $args}")
+    fi
     for ((i = 1; i < ${#env_args[@]}; i += 2)); do
       expect+=("${env_args[i]}")
     done
