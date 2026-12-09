@@ -185,6 +185,7 @@ else
     done < <(jq -r '.enabledPlugins // {} | to_entries[] | select(.value == true) | .key' "$settings")
   fi
   [ ! -e "$claude_json" ] || servers=$(jq -c --argjson p "$servers" '$p + (.mcpServers // {})' "$claude_json")
+  all_servers=$servers
   servers=$(jq -c --argjson skip "$skip_servers" --arg secret 'TOKEN|KEY|SECRET|PASSWORD|SESSION|AUTH|CREDENTIAL|BEARER|(^|_)PAT($|_)' '
     to_entries
     | map(select((.key as $k | $skip | index($k) | not)
@@ -195,6 +196,8 @@ else
         or (split("?")[1] // "" | split("&") | map(select(. != "") | split("=")[0]) | any(test("^(utm_[a-z]+|ref|source|v|version|lang)$") | not))) | not)
       and ((.value.headers // {}) | length == 0)))
     | from_entries' <<< "$servers")
+  jq -r --argjson kept "$servers" --argjson skip "$skip_servers" 'keys[] | select(. as $k | ($kept | has($k)) or ($skip | index($k)) | not)' <<< "$all_servers" \
+    | while IFS= read -r name; do warn "$name: its env, args, URL or headers may hold a secret, left out"; done
   mcp='{}'
   while IFS=$'\t' read -r name entry; do
     case "$(jq -r '.type // "stdio"' <<< "$entry")" in
