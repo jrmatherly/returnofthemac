@@ -111,6 +111,8 @@ Expected: it passes and prints its success line.
 
 ### Task 3: Probe the engine (gate for Tasks 4 and 5)
 
+**Done 2026-12-09:** (a) appended, (b) loads. See the spec's "Task 3 result". Task 4 uses the append form; Task 5 goes ahead. Steps 1-2 used `GET /api/...` with `location[directory]` over HTTP, as recorded there.
+
 **Files:** the spec, a new "Task 3 result" section. Probe files are git-ignored (`.gitignore:53` ignores `.opencode/`) and deleted at the end.
 
 **Interfaces:**

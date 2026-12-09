@@ -53,6 +53,16 @@ Re-checked the same day against `main` at `5d8eda2`, before any task ran.
 - Finding 5: the schema's `mcp.servers` entries (`Mcp.LocalConfigEncoded`, `Mcp.RemoteConfigEncoded`) use `disabled` where the flat form used `enabled`. The live servers use only `command`, `environment`, `type` and `url`, which both shapes accept, so the rename changes no values. `plugins` accepts plain strings.
 - Task 3 changed: the permissions probe reads a dummy git-ignored `.env` instead of `~/.ssh/config`, so no real file enters a transcript.
 
+## Task 3 result
+
+Probed on 2026-12-09 against the running OpenWork engine (`opencode2 serve`, the port from `lsof`; HTTP basic auth, user `opencode`, the password from the process's `OPENCODE_PASSWORD`). Requests name the workspace with the query parameter `location[directory]=<path>`, and `POST /api/location/reload` reloads it. `GET /api/skill` lists denied skills too, so it can't show a deny; the checks ran in this dotfiles session, which the reload updated in place.
+
+- Baseline: 306 skills, `azure-cost` among them; 19 MCP servers connected.
+- Probe file `.opencode/opencode.jsonc`: a project `azure-cost` skill deny, one server under `mcp.servers`, and `"plugins": []`.
+- **(a) Appended.** With the probe loaded, `azure-cost` was refused, and so were the global deny rules: the `morning` skill (denied only by `~/opencode.jsonc`) and reading a git-ignored `.opencode/probe/.env` (global `**/.env` read deny). Task 4 writes only the project's denies.
+- **(b) Loads.** The `mcp.servers` probe server connected and its tools appeared. `GET /api/config` lists each config source with its parsed `info`: the engine already reads `~/opencode.jsonc` as `agents`, `commands`, `plugins` and `mcp.servers` (19), and OpenWork's own config (`~/.config/openwork/opencode-v2/state/config/opencode.json`) loads its working plugins from `plugins`. An empty project `plugins` list left the global plugins running (the Hindsight tools still answered). Task 5 goes ahead.
+- After cleanup and a reload the baseline was back. The reload left two servers failed: `coderabbit` (HTTP 429, the known rate limit) and `serena` (an MCP protocol-version handshake error). `POST /api/experimental/mcp/<name>/connect` brought both back.
+
 ## Also checked, no action
 
 - The permissions key is right: v2 uses `permissions` (an ordered rule list), and the deny rules apply.
