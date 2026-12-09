@@ -48,7 +48,7 @@ From `https://opencode.ai/config.json` on 2026-12-09: `agent`, `command`, `plugi
 Re-checked the same day against `main` at `5d8eda2`, before any task ran.
 
 - Every line number the plan cites matches. The Task 4 fixture holds: the test's `jstack` and `dup` plugins both ship `how` (`bin/lib/test-openwork-sync:54,71`).
-- Finding 1: after `browser_open` returned a tab, neither the tool list nor a catalog search held the built-in `browser_observe`; the search returned only Scrapling's. The tools arriving on the next turn rests on the Assay session's observation.
+- Finding 1 holds only sometimes. In this session the page tools were in the direct tool list from the first turn, before any tab existed, and `browser_observe` read a tab opened in the same turn. A Code Mode `search` for `browser_observe` returns only Scrapling's, because the built-in tools are direct tools, not catalog ones. That search is how the earlier Assay session went wrong. The rule therefore says to check the tool list first, and to end the turn only when the page tools are missing.
 - Finding 3, trust: reading a workspace's `.claude/settings*.json` adds no new trust. OpenWork already runs the plugins in that workspace's `.opencode/`, and a workspace exists only because the owner added it.
 - Finding 5: the schema's `mcp.servers` entries (`Mcp.LocalConfigEncoded`, `Mcp.RemoteConfigEncoded`) use `disabled` where the flat form used `enabled`. The live servers use only `command`, `environment`, `type` and `url`, which both shapes accept, so the rename changes no values. `plugins` accepts plain strings.
 - Task 3 changed: the permissions probe reads a dummy git-ignored `.env` instead of `~/.ssh/config`, so no real file enters a transcript.
