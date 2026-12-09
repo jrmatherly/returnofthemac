@@ -149,6 +149,8 @@ Run `opencode2 reload` (or restart OpenWork if `reload` does not affect the serv
 
 ### Task 4: Per-project skill denies
 
+**Done 2026-12-09.** Two changes from the steps below: only skills that `openwork-sync` put in the shared folder (its marker) are denied, so a user skill of the same name (`reflect` in the test) stays visible; and the file holds only the project's denies (Task 3: appended). Review Focus 4 is met for a plugin turned back on, not for a workspace removed from OpenWork, whose git-ignored file stays until the workspace is added back and synced. All four workspaces on this Mac git-ignore `.opencode/` and hold no foreign `opencode.jsonc`.
+
 **Files:**
 - Modify: `bin/openwork-sync` (a new section after the `~/opencode.jsonc` write, before the summary at line 339; header comment line 3)
 - Test: `bin/lib/test-openwork-sync`

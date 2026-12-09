@@ -107,7 +107,7 @@ cat > "$home/.claude.json" << 'EOF'
 }}
 EOF
 
-sync() { HOME="$home" DOTFILES="$dots" PATH="$tmp/bin:/usr/bin:/bin:$(dirname "$(command -v jq)")" bash "$repo/bin/openwork-sync" 2> "$tmp/err"; }
+sync() { HOME="$home" DOTFILES="$dots" OPENWORK_SERVER_JSON="$tmp/server.json" PATH="$tmp/bin:/usr/bin:/bin:$(dirname "$(command -v jq)")" bash "$repo/bin/openwork-sync" 2> "$tmp/err"; }
 skills="$home/.config/opencode/skills"
 
 version v1
@@ -214,6 +214,33 @@ jq -e '.hook_event_name == "PostToolUse" and .tool_name == "Edit" and .tool_inpu
   || fail "an edit hook did not get Claude Code's JSON: $(cat "$ad/stdin.json")"
 grep -qF "file://$home/.config/opencode/plugins/rtk.ts" "$own/rtk/server.js" || fail "the rtk wrapper does not re-export rtk.ts"
 jq -e --arg c "$own/opencode/AGENTS.md" '.instructions[1] == $c' <<< "$json" > /dev/null || fail "CodeGraph's OpenCode instructions are not listed"
+
+# OpenWork workspaces: a plugin a project turns off has its skills denied there,
+# except one an enabled plugin also ships (how); only in a git-ignored .opencode/,
+# never over a file of someone else's, and a missing workspace is skipped quietly
+ws="$tmp/ws"
+mkdir -p "$ws/w1/.claude" "$ws/w2/.claude" "$ws/w4/.claude" "$ws/w4/.opencode"
+git -C "$ws/w1" init -q && echo .opencode/ > "$ws/w1/.gitignore"
+git -C "$ws/w2" init -q
+for w in w1 w2 w4; do echo '{"enabledPlugins": {"jstack@jrmatherly-skills": false}}' > "$ws/$w/.claude/settings.local.json"; done
+echo '{"permissions": []}' > "$ws/w4/.opencode/opencode.jsonc"
+jq -n --arg w "$ws" '{workspaces: [{path: ($w + "/w1")}, {path: ($w + "/w2")}, {path: ($w + "/w3")}, {path: ($w + "/w4")}]}' > "$tmp/server.json"
+sync > /dev/null || fail "a workspace sync exited non-zero"
+w1="$ws/w1/.opencode/opencode.jsonc"
+[ -f "$w1" ] && [ "$(head -n 1 "$w1")" = "// Written by openwork-sync from this project's .claude/settings.local.json; edits are overwritten." ] \
+  || fail "w1's .opencode/opencode.jsonc is missing or has no banner"
+jq -e '.permissions == [{action: "skill", resource: "j-mode", effect: "deny"}]' <(sed 1d "$w1") > /dev/null \
+  || fail "w1 does not deny exactly j-mode (how is shipped by an enabled plugin, reflect is the user's): $(sed 1d "$w1")"
+[ ! -e "$ws/w2/.opencode/opencode.jsonc" ] || fail "a skill list was written into a .opencode/ git does not ignore"
+grep -qF "openwork-sync: $ws/w2/.opencode is not git-ignored, skipped its skill list" "$tmp/err" || fail "a workspace whose .opencode/ is not git-ignored was not reported"
+! grep -q w3 "$tmp/err" || fail "a workspace that no longer exists was reported"
+[ "$(cat "$ws/w4/.opencode/opencode.jsonc")" = '{"permissions": []}' ] || fail "a foreign .opencode/opencode.jsonc was overwritten"
+grep -qF "$ws/w4/.opencode/opencode.jsonc was not written by openwork-sync, left alone" "$tmp/err" || fail "a foreign .opencode/opencode.jsonc was not reported"
+[ "$(sync)" = "OpenWork unchanged (2 skills, 7 MCP servers)" ] || fail "a second workspace sync was not idempotent"
+echo '{"enabledPlugins": {"jstack@jrmatherly-skills": true}}' > "$ws/w1/.claude/settings.local.json"
+[ "$(sync)" = "OpenWork updated (2 skills, 7 MCP servers)" ] || fail "turning a plugin back on was not counted as a change"
+[ ! -e "$w1" ] || fail "w1's skill list was kept after its plugin was turned back on"
+rm "$tmp/server.json"
 
 [ "$(sync)" = "OpenWork unchanged (2 skills, 7 MCP servers)" ] || fail "a second run was not idempotent"
 # a file under an earlier banner of the script is still its own

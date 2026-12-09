@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# Give OpenWork the skills and MCP servers of the plugins enabled in Claude Code and the user's portable MCP servers, and give it Claude Code's global rules, permission rules, plugin agents and commands, and two of its hooks. OpenWork's OpenCode engine never reads Claude plugins or `~/.config/opencode/opencode.json`, so this writes what it does read: skill folders in `~/.config/opencode/skills` and `~/opencode.jsonc`, which it finds by walking up from a workspace. `setup/misc.sh` and `sysup` run it after a plugin update, since plugin folders move with each version.
+# Give OpenWork the skills and MCP servers of the plugins enabled in Claude Code and the user's portable MCP servers, and give it Claude Code's global rules, permission rules, plugin agents and commands, and two of its hooks. OpenWork's OpenCode engine never reads Claude plugins or `~/.config/opencode/opencode.json`, so this writes what it does read: skill folders in `~/.config/opencode/skills` and `~/opencode.jsonc`, which it finds by walking up from a workspace. In each OpenWork workspace whose `.opencode/` is git-ignored, it also denies the skills of plugins that project turns off. `setup/misc.sh` and `sysup` run it after a plugin update, since plugin folders move with each version.
 #
 # - Sync skills, MCP servers and instructions:
 #
@@ -335,6 +335,59 @@ else
   fi
   chmod 600 "$jsonc"
 fi
+
+# Per-workspace skill denies: a plugin a project turns off (claude-stack writes
+# it to .claude/settings.local.json) keeps its skills in the shared folder, so
+# the workspace's .opencode/opencode.jsonc denies them. The engine appends a
+# project's permissions to ~/opencode.jsonc's, so this holds only those denies.
+server_json="${OPENWORK_SERVER_JSON:-$HOME/.config/openwork/server.json}"
+ws_banner="// Written by openwork-sync from this project's .claude/settings.local.json; edits are overwritten."
+# synced_skills <plugin id>: its skills that are in the shared folder
+synced_skills() {
+  local root src
+  [ -e "$registry" ] || return 0
+  root=$(jq -r --arg id "$1" '.plugins[$id] // [] | map(select(.scope == "user")) | .[0].installPath // empty' "$registry")
+  [ -n "$root" ] || return 0
+  for src in "$root"/skills/*/; do
+    if [ -f "$src/SKILL.md" ] && [ -f "$skills_dir/$(basename "$src")/$marker" ]; then basename "$src"; fi
+  done
+}
+while IFS= read -r ws; do
+  [ -d "$ws" ] || continue
+  out="$ws/.opencode/opencode.jsonc"
+  # on: true after user, project and local settings; off: false in the project's two
+  plugs=$(for f in "$settings" "$ws/.claude/settings.json" "$ws/.claude/settings.local.json"; do
+    jq -c 'if (.enabledPlugins | type) == "object" then .enabledPlugins else {} end' "$f" 2> /dev/null || echo '{}'
+  done | jq -cs '{on: [add | to_entries[] | select(.value == true) | .key], off: [.[1:] | add | to_entries[] | select(.value == false) | .key]}')
+  off_ids='' on_ids=''
+  while IFS= read -r id; do off_ids+="$(synced_skills "$id")"$'\n'; done < <(jq -r '.off[]' <<< "$plugs")
+  while IFS= read -r id; do on_ids+="$(synced_skills "$id")"$'\n'; done < <(jq -r '.on[]' <<< "$plugs")
+  rules=$(jq -cn --arg off "$off_ids" --arg on "$on_ids" '($on | split("\n")) as $on
+    | [$off | split("\n") | unique[] | select(. != "" and (IN($on[]) | not)) | {action: "skill", resource: ., effect: "deny"}]')
+  mine=0
+  [ ! -e "$out" ] || [ "$(head -n 1 "$out")" != "$ws_banner" ] || mine=1
+  if [ "$rules" = '[]' ]; then
+    if [ "$mine" = 1 ]; then
+      rm "$out"
+      changes=$((changes + 1))
+    fi
+    continue
+  fi
+  if git -C "$ws" rev-parse --is-inside-work-tree > /dev/null 2>&1 && ! git -C "$ws" check-ignore -q .opencode/opencode.jsonc; then
+    warn "$ws/.opencode is not git-ignored, skipped its skill list"
+    continue
+  fi
+  if [ -e "$out" ] && [ "$mine" = 0 ]; then
+    warn "$out was not written by openwork-sync, left alone"
+    continue
+  fi
+  new=$(printf '%s\n' "$ws_banner" && jq -S --argjson r "$rules" -n '{"$schema": "https://opencode.ai/config.json", permissions: $r}')
+  if [ "$new" != "$(cat "$out" 2> /dev/null || true)" ]; then
+    mkdir -p "$ws/.opencode"
+    (umask 077 && printf '%s\n' "$new" > "$out")
+    changes=$((changes + 1))
+  fi
+done < <([ ! -f "$server_json" ] || jq -r '.workspaces[]?.path // empty' "$server_json" 2> /dev/null || true)
 
 skills=$(find "$skills_dir" -mindepth 2 -maxdepth 2 -name "$marker" | wc -l | tr -d ' ')
 servers=$(jq -r '.mcp | length' <(sed 1d "$jsonc" 2> /dev/null) 2> /dev/null || echo 0)
