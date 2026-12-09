@@ -30,7 +30,8 @@ echo "# Verify first" > "$home/.claude/rules/global.md"
 printf -- '---\npaths:\n  - "*.py"\n---\n# Python\n' > "$home/.claude/rules/scoped.md"
 # Claude Code's permissions, one of each form the translation handles
 cat > "$home/.claude/settings.json" << 'EOF'
-{"permissions": {
+{"enabledPlugins": {"jstack@jrmatherly-skills": true, "dup@market": false},
+"permissions": {
   "allow": ["Bash(git status:*)", "mcp__plugin_chrome-devtools-mcp_chrome-devtools__take_snapshot", "Skill(remember:*)", "WebSearch"],
   "ask": ["Bash(curl *)", "mcp__rea__capture_*"],
   "deny": ["Bash(npm i -g *)", "Read(~/.ssh/**)", "Read(**/.env)", "Read(!.env.example)"]
@@ -54,6 +55,16 @@ version() {
   echo "how $1" > "$v/skills/how/SKILL.md"
   echo "ref" > "$v/skills/j-mode/references/a.md"
   echo "old" > "$v/skills/j-mode/extra.md"
+  # the plugin's MCP servers, one of each case the sync handles
+  cat > "$v/.mcp.json" << 'EOF'
+{"mcpServers": {
+  "plugdefault": {"type": "http", "url": "${OW_TEST_UNSET:-https://default.example/mcp}"},
+  "plugutm": {"type": "http", "url": "https://p.example/mcp?utm_source=plugin"},
+  "plugtoken": {"type": "http", "url": "https://p.example/mcp?api_token=s3cret"},
+  "plugroot": {"command": "${CLAUDE_PLUGIN_ROOT}/bin/srv", "args": ["--root", "${CLAUDE_PLUGIN_ROOT}"]},
+  "docs": {"type": "http", "url": "https://plugin.example/docs"}
+}}
+EOF
   mkdir -p "$tmp/cache/dup/skills/how" && echo "dup how" > "$tmp/cache/dup/skills/how/SKILL.md"
   printf '{"plugins":{"jstack@jrmatherly-skills":[{"scope":"user","installPath":"%s"}],"dup@market":[{"scope":"user","installPath":"%s"}]}}' "$v" "$tmp/cache/dup" > "$home/.claude/plugins/installed_plugins.json"
 }
@@ -83,7 +94,7 @@ mkdir -p "$tmp/cache/jstack/v1/skills/reflect" "$home/.claude/skills/reflect"
 echo plugin > "$tmp/cache/jstack/v1/skills/reflect/SKILL.md"
 mkdir -p "$skills/mine" && echo hand > "$skills/mine/SKILL.md"
 out=$(sync) || fail "first run exited non-zero"
-[[ "$out" == "OpenWork updated (2 skills, 4 MCP servers)" ]] || fail "first run said: $out"
+[[ "$out" == "OpenWork updated (2 skills, 7 MCP servers)" ]] || fail "first run said: $out"
 grep -q "has the name of a skill already linked" "$tmp/err" || fail "a duplicate skill name was not reported"
 [ "$(cat "$skills/how/SKILL.md")" = "how v1" ] || fail "a duplicate skill name replaced the first plugin's skill"
 grep -q 'missing@nowhere is not installed' "$tmp/err" || fail "an uninstalled plugin was not reported"
@@ -95,7 +106,10 @@ grep -q 'no-such-command-xyz is not on PATH' "$tmp/err" || fail "an unresolvable
 [ ! -e "$skills/reflect" ] || fail "a plugin skill shadows the user's skill of the same name"
 
 json=$(sed 1d "$home/opencode.jsonc")
-jq -e '.mcp.docs == {type: "remote", url: "https://example.test/mcp"}' <<< "$json" > /dev/null || fail "http server not mapped to remote"
+jq -e '.mcp.docs == {type: "remote", url: "https://example.test/mcp"}' <<< "$json" > /dev/null || fail "http server not mapped to remote, or a plugin server replaced the user's of the same name"
+jq -e '.mcp.plugdefault.url == "https://default.example/mcp" and .mcp.plugutm.url == "https://p.example/mcp?utm_source=plugin" and (.mcp | has("plugtoken") | not)' <<< "$json" > /dev/null \
+  || fail "a plugin server's \${VAR:-default} was not expanded, a harmless query string was dropped, or a secret query parameter got through"
+jq -e --arg r "$tmp/cache/jstack/v1" '.mcp.plugroot.command == [$r + "/bin/srv", "--root", $r]' <<< "$json" > /dev/null || fail "\${CLAUDE_PLUGIN_ROOT} was not expanded in a plugin server"
 jq -e --arg c "$tmp/bin/serena" '.mcp.serena.command == [$c, "start-mcp-server", "--context", "ide"]' <<< "$json" > /dev/null || fail "serena: bare command not resolved or context not ide"
 jq -e '.mcp | has("tokened") or has("hindsight") or has("argkey") or has("queried") or has("dburl") or has("dbenv") or has("tokurl") | not' <<< "$json" > /dev/null || fail "a secret-carrying or skipped server was written"
 [ "$(stat -f %Lp "$home/opencode.jsonc")" = 600 ] || fail "opencode.jsonc is not owner-only"
@@ -121,14 +135,14 @@ jq -e --arg h "$home/.hindsight/coding-agents" --arg r "$own/rtk" '.plugin == [$
 grep -qF "file://$home/.config/opencode/plugins/rtk.ts" "$own/rtk/server.js" || fail "the rtk wrapper does not re-export rtk.ts"
 jq -e --arg c "$own/opencode/AGENTS.md" '.instructions[1] == $c' <<< "$json" > /dev/null || fail "CodeGraph's OpenCode instructions are not listed"
 
-[ "$(sync)" = "OpenWork unchanged (2 skills, 4 MCP servers)" ] || fail "a second run was not idempotent"
+[ "$(sync)" = "OpenWork unchanged (2 skills, 7 MCP servers)" ] || fail "a second run was not idempotent"
 
 # A plugin update moves the folder and drops a skill
 version v2
 rm -rf "$tmp/cache/jstack/v2/skills/how" "$tmp/cache/jstack/v2/skills/j-mode/extra.md"
 rm -rf "$tmp/cache/dup"
 out=$(sync)
-[[ "$out" == "OpenWork updated (1 skills, 4 MCP servers)" ]] || fail "update run said: $out"
+[[ "$out" == "OpenWork updated (1 skills, 7 MCP servers)" ]] || fail "update run said: $out"
 [ "$(cat "$skills/j-mode/SKILL.md")" = "j-mode v2" ] || fail "SKILL.md does not follow the new version"
 [ ! -e "$skills/how" ] || fail "a skill the plugin dropped was kept"
 [ ! -L "$skills/j-mode/extra.md" ] || fail "a file the new version dropped still links to the old one"

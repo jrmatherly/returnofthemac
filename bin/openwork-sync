@@ -112,22 +112,43 @@ for dest in "$skills_dir"/*/; do
 done
 
 # MCP servers and instructions. A server whose env names, args, env values or
-# URL look like a secret (a name, or user:password@ in a URL) stays out, and the file is owner-only (it sits in $HOME).
+# URL look like a secret (a name, user:password@ in a URL, or a query parameter
+# named like one) stays out, and the file is owner-only (it sits in $HOME).
 # Bare commands become absolute paths because an app launched from Finder
 # has no mise PATH.
 if [ -e "$jsonc" ] && [ "$(head -n 1 "$jsonc")" != "$banner" ]; then
   warn "$jsonc was not written by openwork-sync, left as is"
 else
+  # Each enabled Claude Code plugin's servers (.mcp.json, or mcpServers in its
+  # plugin.json), with ${CLAUDE_PLUGIN_ROOT} and ${VAR:-default} expanded as
+  # Claude Code does; a user server of the same name wins.
   servers='{}'
-  [ ! -e "$claude_json" ] || servers=$(jq -c --argjson skip "$skip_servers" --arg secret 'TOKEN|KEY|SECRET|PASSWORD|SESSION|AUTH|CREDENTIAL|BEARER|(^|_)PAT($|_)' '
-    .mcpServers // {} | to_entries
+  if [ -e "$settings" ] && [ -e "$registry" ]; then
+    while read -r id; do
+      root=$(jq -r --arg id "$id" '.plugins[$id] // [] | map(select(.scope == "user")) | .[0].installPath // empty' "$registry")
+      [ -n "$root" ] || continue
+      for f in "$root/.mcp.json" "$root/.claude-plugin/plugin.json"; do
+        [ -f "$f" ] || continue
+        servers=$(jq -c --arg root "$root" --slurpfile f "$f" '
+          def expand: if type == "string" then gsub("\\$\\{CLAUDE_PLUGIN_ROOT\\}"; $root)
+            | gsub("\\$\\{(?<v>[A-Za-z_][A-Za-z0-9_]*)(:-(?<d>[^}]*))?\\}"; env[.v] // .d // "") else . end;
+          . + ($f[0] | if (.mcpServers | type) == "object" then .mcpServers elif has("mcpServers") or has("name") then {} else . end
+            | with_entries(select(.value | type == "object" and (has("command") or has("url")))
+              | .value |= (.command |= expand | .url |= expand | .args |= (if . then map(expand) else . end)
+                | .env |= (if . then map_values(expand) else . end) | with_entries(select(.value != null)))))' <<< "$servers")
+      done
+    done < <(jq -r '.enabledPlugins // {} | to_entries[] | select(.value == true) | .key' "$settings")
+  fi
+  [ ! -e "$claude_json" ] || servers=$(jq -c --argjson p "$servers" '$p + (.mcpServers // {})' "$claude_json")
+  servers=$(jq -c --argjson skip "$skip_servers" --arg secret 'TOKEN|KEY|SECRET|PASSWORD|SESSION|AUTH|CREDENTIAL|BEARER|(^|_)PAT($|_)' '
+    to_entries
     | map(select((.key as $k | $skip | index($k) | not)
       and ((.value.env // {}) | keys | any(test($secret; "i")) | not)
       and ((.value.args // []) | map(tostring) | any(test($secret; "i") or test("://[^/@]*@")) | not)
       and ((.value.env // {}) | map(tostring) | any(test("://[^/@]*@")) | not)
-      and ((.value.url // "") | tostring | test("[?@]") | not)
+      and ((.value.url // "") | tostring | (test("://[^/?#]*@") or (split("?")[1] // "" | split("&") | map(split("=")[0]) | any(test($secret; "i")))) | not)
       and ((.value.headers // {}) | length == 0)))
-    | from_entries' "$claude_json")
+    | from_entries' <<< "$servers")
   mcp='{}'
   while IFS=$'\t' read -r name entry; do
     case "$(jq -r '.type // "stdio"' <<< "$entry")" in
