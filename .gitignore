@@ -49,6 +49,9 @@ obsidian/**/workspace-mobile.json
 # CodeGraph index (per machine; `codegraph index` rebuilds it — codegraph.json is the shared config)
 .codegraph/
 
+# OpenWork's per-workspace state (chat attachments it copies in)
+.opencode/
+
 # Claude Code auto-memory
 .claude/auto-memory/dirty-files*
 
