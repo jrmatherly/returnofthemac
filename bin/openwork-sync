@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# Give OpenWork the Claude Code plugin skills named in `agents/openwork-plugins.txt` and the user's portable MCP servers, and give it Claude Code's global rules as instructions. OpenWork's OpenCode engine never reads Claude plugins or `~/.config/opencode/opencode.json`, so this writes what it does read: skill folders in `~/.config/opencode/skills` and `~/opencode.jsonc`, which it finds by walking up from a workspace. `setup/misc.sh` and `sysup` run it after a plugin update, since plugin folders move with each version.
+# Give OpenWork the skills and MCP servers of the plugins enabled in Claude Code and the user's portable MCP servers, and give it Claude Code's global rules as instructions. OpenWork's OpenCode engine never reads Claude plugins or `~/.config/opencode/opencode.json`, so this writes what it does read: skill folders in `~/.config/opencode/skills` and `~/opencode.jsonc`, which it finds by walking up from a workspace. `setup/misc.sh` and `sysup` run it after a plugin update, since plugin folders move with each version.
 #
 # - Sync skills, MCP servers and instructions:
 #
@@ -12,7 +12,6 @@
 set -euo pipefail
 
 DOTFILES="${DOTFILES:-$(cd "$(dirname "$0")/.." && pwd -P)}"
-plugins_file="$DOTFILES/agents/openwork-plugins.txt"
 registry="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/installed_plugins.json"
 claude_json="$HOME/.claude.json"
 claude_dir="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
@@ -20,7 +19,7 @@ settings="$claude_dir/settings.json"
 skills_dir="$HOME/.config/opencode/skills"
 jsonc="$HOME/opencode.jsonc"
 marker=.openwork-sync
-banner="// Written by openwork-sync from ~/.claude.json and agents/openwork-plugins.txt; edits are overwritten."
+banner="// Written by openwork-sync from Claude Code's settings, plugins and ~/.claude.json; edits are overwritten."
 # hindsight: on OpenCode v2 its plugin (below) adds the memory tools, so the
 # MCP server would only duplicate them.
 skip_servers='["hindsight"]'
@@ -62,10 +61,11 @@ while read -r id || [ -n "$id" ]; do
   case "$id" in '' | '#'*) continue ;; esac
   root=""
   [ ! -e "$registry" ] || root=$(jq -r --arg id "$id" '.plugins[$id] // [] | map(select(.scope == "user")) | .[0].installPath // empty' "$registry")
-  if [ -z "$root" ] || [ ! -d "$root/skills" ]; then
-    warn "$id is not installed for this user, skipped"
+  if [ -z "$root" ]; then
+    warn "$id is enabled in Claude Code but not installed for this user, skipped"
     continue
   fi
+  [ -d "$root/skills" ] || continue
   # shortcut: only <root>/skills/*/; a plugin that declares other skill paths in plugin.json needs them read here.
   for src in "$root"/skills/*/; do
     [ -f "$src/SKILL.md" ] || continue
@@ -101,7 +101,7 @@ while read -r id || [ -n "$id" ]; do
       fi
     done
   done
-done < "$plugins_file"
+done < <([ ! -e "$settings" ] || jq -r '.enabledPlugins // {} | to_entries[] | select(.value == true) | .key' "$settings")
 
 for dest in "$skills_dir"/*/; do
   dest=${dest%/}
@@ -116,7 +116,8 @@ done
 # named like one) stays out, and the file is owner-only (it sits in $HOME).
 # Bare commands become absolute paths because an app launched from Finder
 # has no mise PATH.
-if [ -e "$jsonc" ] && [ "$(head -n 1 "$jsonc")" != "$banner" ]; then
+# any earlier banner of this script counts as its own
+if [ -e "$jsonc" ] && [[ "$(head -n 1 "$jsonc")" != "// Written by openwork-sync "* ]]; then
   warn "$jsonc was not written by openwork-sync, left as is"
 else
   # Each enabled Claude Code plugin's servers (.mcp.json, or mcpServers in its

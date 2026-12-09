@@ -888,7 +888,7 @@ fi
 
 # OpenWork (the agents module's cask): its OpenCode engine reads neither Claude plugins
 # nor ~/.config/opencode/opencode.json, so bin/openwork-sync gives it the
-# plugin skills in agents/openwork-plugins.txt and ~/opencode.jsonc. After the
+# enabled plugins' skills and ~/opencode.jsonc. After the
 # restore above, which installs the plugins; sysup reruns it after updates.
 if $agents_on && [ -d /Applications/OpenWork.app ]; then
   step OpenWork

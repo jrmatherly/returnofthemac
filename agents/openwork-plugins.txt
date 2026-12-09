@@ -1,7 +1,0 @@
-# Claude Code plugins whose skills bin/openwork-sync gives OpenWork, one
-# <plugin>@<marketplace> per line. Each skill a plugin lists adds its
-# description to every OpenWork chat (the engine has no cap), so keep this to
-# plugins whose skills work outside Claude Code.
-jstack@jrmatherly-skills
-superpowers@claude-plugins-official
-ponytail@ponytail

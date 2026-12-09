@@ -30,7 +30,7 @@ echo "# Verify first" > "$home/.claude/rules/global.md"
 printf -- '---\npaths:\n  - "*.py"\n---\n# Python\n' > "$home/.claude/rules/scoped.md"
 # Claude Code's permissions, one of each form the translation handles
 cat > "$home/.claude/settings.json" << 'EOF'
-{"enabledPlugins": {"jstack@jrmatherly-skills": true, "dup@market": false},
+{"enabledPlugins": {"missing@nowhere": true, "jstack@jrmatherly-skills": true, "dup@market": true, "off@market": false},
 "permissions": {
   "allow": ["Bash(git status:*)", "mcp__plugin_chrome-devtools-mcp_chrome-devtools__take_snapshot", "Skill(remember:*)", "WebSearch"],
   "ask": ["Bash(curl *)", "mcp__rea__capture_*"],
@@ -41,7 +41,6 @@ EOF
 mkdir -p "$home/.claude/skills/synced/acct/morning" "$home/.claude/skills/synced/acct/mine2" "$home/.claude/skills/mine2"
 echo m > "$home/.claude/skills/synced/acct/morning/SKILL.md"
 echo m > "$home/.claude/skills/synced/acct/mine2/SKILL.md"
-printf '# comment\nmissing@nowhere\njstack@jrmatherly-skills\ndup@market' > "$dots/agents/openwork-plugins.txt"
 printf '#!/bin/sh\n' > "$tmp/bin/serena" && chmod +x "$tmp/bin/serena"
 # codegraph's installer writes its OpenCode instructions under XDG_CONFIG_HOME
 printf '#!/bin/sh\nmkdir -p "$XDG_CONFIG_HOME/opencode" && echo cg > "$XDG_CONFIG_HOME/opencode/AGENTS.md"\n' > "$tmp/bin/codegraph" && chmod +x "$tmp/bin/codegraph"
@@ -66,7 +65,8 @@ version() {
 }}
 EOF
   mkdir -p "$tmp/cache/dup/skills/how" && echo "dup how" > "$tmp/cache/dup/skills/how/SKILL.md"
-  printf '{"plugins":{"jstack@jrmatherly-skills":[{"scope":"user","installPath":"%s"}],"dup@market":[{"scope":"user","installPath":"%s"}]}}' "$v" "$tmp/cache/dup" > "$home/.claude/plugins/installed_plugins.json"
+  mkdir -p "$tmp/cache/off/skills/offskill" && echo "off" > "$tmp/cache/off/skills/offskill/SKILL.md"
+  printf '{"plugins":{"jstack@jrmatherly-skills":[{"scope":"user","installPath":"%s"}],"dup@market":[{"scope":"user","installPath":"%s"}],"off@market":[{"scope":"user","installPath":"%s"}]}}' "$v" "$tmp/cache/dup" "$tmp/cache/off" > "$home/.claude/plugins/installed_plugins.json"
 }
 cat > "$home/.claude.json" << 'EOF'
 {"mcpServers": {
@@ -97,13 +97,14 @@ out=$(sync) || fail "first run exited non-zero"
 [[ "$out" == "OpenWork updated (2 skills, 7 MCP servers)" ]] || fail "first run said: $out"
 grep -q "has the name of a skill already linked" "$tmp/err" || fail "a duplicate skill name was not reported"
 [ "$(cat "$skills/how/SKILL.md")" = "how v1" ] || fail "a duplicate skill name replaced the first plugin's skill"
-grep -q 'missing@nowhere is not installed' "$tmp/err" || fail "an uninstalled plugin was not reported"
+grep -q 'missing@nowhere is enabled in Claude Code but not installed' "$tmp/err" || fail "an uninstalled plugin was not reported"
 grep -q 'no-such-command-xyz is not on PATH' "$tmp/err" || fail "an unresolvable command was not reported"
 [ -d "$skills/j-mode" ] && [ ! -L "$skills/j-mode" ] || fail "j-mode is not a real folder (the Library skips links)"
 [ "$(cat "$skills/j-mode/references/a.md")" = ref ] || fail "references/ does not resolve"
 [ "$(cat "$skills/j-mode/SKILL.md")" = "j-mode v1" ] || fail "SKILL.md does not point at v1"
 [ "$(cat "$skills/mine/SKILL.md")" = hand ] || fail "a hand-made skill was touched"
 [ ! -e "$skills/reflect" ] || fail "a plugin skill shadows the user's skill of the same name"
+[ ! -e "$skills/offskill" ] || fail "a plugin disabled in Claude Code reached OpenWork"
 
 json=$(sed 1d "$home/opencode.jsonc")
 jq -e '.mcp.docs == {type: "remote", url: "https://example.test/mcp"}' <<< "$json" > /dev/null || fail "http server not mapped to remote, or a plugin server replaced the user's of the same name"
@@ -136,6 +137,10 @@ grep -qF "file://$home/.config/opencode/plugins/rtk.ts" "$own/rtk/server.js" || 
 jq -e --arg c "$own/opencode/AGENTS.md" '.instructions[1] == $c' <<< "$json" > /dev/null || fail "CodeGraph's OpenCode instructions are not listed"
 
 [ "$(sync)" = "OpenWork unchanged (2 skills, 7 MCP servers)" ] || fail "a second run was not idempotent"
+# a file under an earlier banner of the script is still its own
+sed -i '' '1s|.*|// Written by openwork-sync from ~/.claude.json and agents/openwork-plugins.txt; edits are overwritten.|' "$home/opencode.jsonc"
+sync > /dev/null
+! grep -q 'not written by openwork-sync' "$tmp/err" || fail "a file under the earlier banner was treated as foreign"
 
 # A plugin update moves the folder and drops a skill
 version v2
