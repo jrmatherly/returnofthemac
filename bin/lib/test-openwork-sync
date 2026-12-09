@@ -36,7 +36,7 @@ cat > "$home/.claude/settings.json" << 'EOF'
 "permissions": {
   "allow": ["Bash(git status:*)", "mcp__plugin_chrome-devtools-mcp_chrome-devtools__take_snapshot", "Skill(remember:*)", "WebSearch"],
   "ask": ["Bash(curl *)", "mcp__rea__capture_*"],
-  "deny": ["Bash(npm i -g *)", "Read(~/.ssh/**)", "Read(**/.env)", "Read(!.env.example)"]
+  "deny": ["Bash(npm i -g *)", "Read(~/.ssh/**)", "Read(**/.env)", "Read(!.env.example)", "mcp__srv", "WebFetch(domain:x.example)"]
 }}
 EOF
 # Claude Desktop's synced skills: one only it has, one the user also has
@@ -71,6 +71,7 @@ EOF
   mkdir -p "$v/agents" "$v/commands/git" "$tmp/cache/dup/agents"
   printf -- '---\nname: reviewer\ndescription: >\n  Reviews code,\n  read-only.\ntools: Read, Grep\nmodel: sonnet\n---\nYou review code.\n' > "$v/agents/rev.md"
   printf -- '---\nname: nodesc\n---\nNo description.\n' > "$v/agents/nodesc.md"
+  printf -- '---\r\ndescription: CRLF\r\n---\r\nBody\r\n' > "$v/commands/crlf.md"
   printf -- '---\ndescription: "Commit staged work"\nallowed-tools: Bash(git *)\n---\nCommit: $ARGUMENTS\n' > "$v/commands/git/commit.md"
   printf -- '---\nname: reviewer\ndescription: The other plugin\x27s\n---\nOther.\n' > "$tmp/cache/dup/agents/rev.md"
   mkdir -p "$tmp/cache/off/skills/offskill" && echo "off" > "$tmp/cache/off/skills/offskill/SKILL.md"
@@ -117,6 +118,7 @@ grep -q "has the name of a skill already linked" "$tmp/err" || fail "a duplicate
 [ "$(cat "$skills/how/SKILL.md")" = "how v1" ] || fail "a duplicate skill name replaced the first plugin's skill"
 grep -q 'missing@nowhere is enabled in Claude Code but not installed' "$tmp/err" || fail "an uninstalled plugin was not reported"
 grep -q 'no-such-command-xyz is not on PATH' "$tmp/err" || fail "an unresolvable command was not reported"
+grep -q 'permission rule WebFetch(domain:x.example) has no OpenWork equivalent' "$tmp/err" || fail "a deny rule with no engine equivalent was dropped without a warning"
 [ -d "$skills/j-mode" ] && [ ! -L "$skills/j-mode" ] || fail "j-mode is not a real folder (the Library skips links)"
 [ "$(cat "$skills/j-mode/references/a.md")" = ref ] || fail "references/ does not resolve"
 [ "$(cat "$skills/j-mode/SKILL.md")" = "j-mode v1" ] || fail "SKILL.md does not point at v1"
@@ -130,7 +132,7 @@ jq -e '.mcp.plugdefault.url == "https://default.example/mcp" and .mcp.plugutm.ur
   || fail "a plugin server's \${VAR:-default} was not expanded, a harmless query string was dropped, or a secret query parameter got through"
 jq -e '.agent == {"jstack:reviewer": {description: "Reviews code, read-only.", mode: "subagent", prompt: "You review code."}, "dup:reviewer": {description: "The other plugin'"'"'s", mode: "subagent", prompt: "Other."}}' <<< "$json" > /dev/null \
   || fail "plugin agents are not subagents named <plugin>:<name> (no description means skipped): $(jq -c .agent <<< "$json")"
-jq -e '.command == {"jstack:git:commit": {description: "Commit staged work", template: "Commit: $ARGUMENTS"}}' <<< "$json" > /dev/null \
+jq -e '.command == {"jstack:crlf": {description: "CRLF", template: "Body"}, "jstack:git:commit": {description: "Commit staged work", template: "Commit: $ARGUMENTS"}}' <<< "$json" > /dev/null \
   || fail "plugin commands are not commands named like Claude Code's: $(jq -c .command <<< "$json")"
 jq -e --arg r "$tmp/cache/jstack/v1" '.mcp.plugroot.command == [$r + "/bin/srv", "--root", $r]' <<< "$json" > /dev/null || fail "\${CLAUDE_PLUGIN_ROOT} was not expanded in a plugin server"
 jq -e --arg c "$tmp/bin/serena" '.mcp.serena.command == [$c, "start-mcp-server", "--context", "ide"]' <<< "$json" > /dev/null || fail "serena: bare command not resolved or context not ide"
@@ -150,6 +152,7 @@ expected=$(jq -cS -n --arg h "$home" '[
   {action: "shell", resource: "npm i -g *", effect: "deny"},
   {action: "read", resource: ($h + "/.ssh/**"), effect: "deny"},
   {action: "read", resource: "**/.env", effect: "deny"},
+  {action: "srv_*", resource: "*", effect: "deny"},
   {action: "read", resource: "**/.env.example", effect: "allow"},
   {action: "skill", resource: "morning", effect: "deny"}]')
 [ "$(jq -cS .permissions <<< "$json")" = "$expected" ] || fail "permissions are not Claude Code's in allow, ask, deny order with the Desktop-only skill denied last: $(jq -c .permissions <<< "$json")"
@@ -173,9 +176,11 @@ echo '{"type":"module"}' > "$ad/package.json"
 cat > "$ad/hooks.json" << EOF
 {"path": "/usr/bin:/bin", "hooks": [
   {"event": "UserPromptSubmit", "command": "printf '{\"hookSpecificOutput\":{\"additionalContext\":\"PROMPT-CTX\"}}'", "label": "t"},
+  {"event": "UserPromptSubmit", "command": "(sleep 30); echo LATE", "timeout": 1, "label": "t"},
   {"event": "PostToolUse", "matcher": "Edit|Write", "command": "cat > '$ad/stdin.json'; echo EDIT-NOTE", "label": "t"},
   {"event": "PostToolUse", "matcher": "Bash", "command": "echo SHELL-NOTE", "label": "t"}]}
 EOF
+started=$(date +%s)
 seen=$(cd "$ad" && PATH="/usr/bin:/bin:$(dirname "$(command -v node)")" node --input-type=module -e "
 const hooks = {}; const injected = []
 const ctx = { location: { directory: '$ad' },
@@ -186,6 +191,7 @@ await hooks.prompt({ sessionID: 's1', prompt: { text: 'hi' } })
 const ev = { tool: 'edit', sessionID: 's1', status: 'completed', input: { path: '/x.js', oldString: 'a', newString: 'b' }, result: { output: 'Edited', content: [{ type: 'text', text: 'Edited' }] } }
 await hooks['execute.after'](ev)
 console.log(JSON.stringify({ injected, output: ev.result.output, items: ev.result.content.length }))")
+[ $(($(date +%s) - started)) -lt 10 ] || fail "a hook whose child outlived its timeout held the prompt"
 [ "$seen" = '{"injected":["PROMPT-CTX"],"output":"Edited\n\nEDIT-NOTE","items":2}' ] || fail "the hooks adapter did not inject the prompt context or append only the matching edit hook's note: $seen"
 jq -e '.hook_event_name == "PostToolUse" and .tool_name == "Edit" and .tool_input == {file_path: "/x.js", old_string: "a", new_string: "b"}' "$ad/stdin.json" > /dev/null \
   || fail "an edit hook did not get Claude Code's JSON: $(cat "$ad/stdin.json")"

@@ -28,12 +28,25 @@ const toClaude = {
   read: (i) => ['Read', { file_path: i.path }],
 }
 
+// A hook runs in its own process group, so the timeout reaches whatever it
+// started (security-guidance's bash runs python as a child); the result is
+// read at exit, since a leftover child holding stdout open would delay close.
+// Exit 2 feeds stderr back as context; in Claude Code it would also block a
+// prompt, which this does not.
 function run(hook, payload, cwd) {
   return new Promise((resolve) => {
     let out = ''
     let err = ''
+    let done = false
+    const finish = (text) => {
+      if (done) return
+      done = true
+      clearTimeout(timer)
+      resolve(text)
+    }
     const child = spawn('/bin/sh', ['-c', hook.command], {
       cwd,
+      detached: true,
       env: {
         ...process.env,
         PATH: config.path,
@@ -41,18 +54,30 @@ function run(hook, payload, cwd) {
         ...(hook.root ? { CLAUDE_PLUGIN_ROOT: hook.root } : {}),
       },
     })
+    const kill = () => {
+      try {
+        process.kill(-child.pid, 'SIGKILL')
+      } catch {}
+    }
     const timer = setTimeout(
-      () => child.kill('SIGTERM'),
+      () => {
+        kill()
+        finish('')
+      },
       (hook.timeout || 60) * 1000
     )
     child.stdout.on('data', (d) => (out += d))
     child.stderr.on('data', (d) => (err += d))
-    child.on('error', () => resolve(''))
-    child.on('close', (code) => {
-      clearTimeout(timer)
-      // exit 2 is Claude Code's "feed stderr back to the model"
-      resolve(code === 0 ? context(out) : code === 2 ? err.trim() : '')
+    child.on('error', () => finish(''))
+    child.on('exit', (code) => {
+      // a moment for output still in the pipes, then nothing the hook left behind
+      setTimeout(() => {
+        kill()
+        finish(code === 0 ? context(out) : code === 2 ? err.trim() : '')
+      }, 100)
     })
+    // a hook that exits without reading its input closes the pipe early
+    child.stdin.on('error', () => {})
     child.stdin.end(JSON.stringify(payload))
   })
 }
@@ -69,10 +94,14 @@ function context(out) {
   }
 }
 
-const matches = (hook, tool) =>
-  !hook.matcher ||
-  hook.matcher === '*' ||
-  new RegExp(`^(?:${hook.matcher})$`).test(tool)
+const matches = (hook, tool) => {
+  if (!hook.matcher || hook.matcher === '*') return true
+  try {
+    return new RegExp(`^(?:${hook.matcher})$`).test(tool)
+  } catch {
+    return false
+  }
+}
 
 export default {
   id: 'openwork-sync-claude-hooks',

@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# Give OpenWork the skills and MCP servers of the plugins enabled in Claude Code and the user's portable MCP servers, and give it Claude Code's global rules as instructions. OpenWork's OpenCode engine never reads Claude plugins or `~/.config/opencode/opencode.json`, so this writes what it does read: skill folders in `~/.config/opencode/skills` and `~/opencode.jsonc`, which it finds by walking up from a workspace. `setup/misc.sh` and `sysup` run it after a plugin update, since plugin folders move with each version.
+# Give OpenWork the skills and MCP servers of the plugins enabled in Claude Code and the user's portable MCP servers, and give it Claude Code's global rules, permission rules, plugin agents and commands, and two of its hooks. OpenWork's OpenCode engine never reads Claude plugins or `~/.config/opencode/opencode.json`, so this writes what it does read: skill folders in `~/.config/opencode/skills` and `~/opencode.jsonc`, which it finds by walking up from a workspace. `setup/misc.sh` and `sysup` run it after a plugin update, since plugin folders move with each version.
 #
 # - Sync skills, MCP servers and instructions:
 #
@@ -39,7 +39,7 @@ changes=0
 warn() { echo "openwork-sync: $*" >&2; }
 # front_field <file.md> <key>: a frontmatter value, a folded (>, |) one joined on one line
 front_field() {
-  awk -v key="$2" 'NR == 1 && $0 == "---" { fm = 1; next }
+  awk -v key="$2" '{ sub(/\r$/, "") } NR == 1 && $0 == "---" { fm = 1; next }
     fm && $0 == "---" { exit }
     fm && on { if ($0 ~ /^[ \t]/) { sub(/^[ \t]+/, ""); v = v (v == "" ? "" : " ") $0; next } on = 0 }
     fm && index($0, key ":") == 1 { v = substr($0, length(key) + 2); sub(/^[ \t]+/, "", v)
@@ -47,7 +47,7 @@ front_field() {
     END { print v }' "$1"
 }
 # md_body <file.md>: the text after the frontmatter
-md_body() { awk 'NR == 1 && $0 == "---" { fm = 1; next } fm == 1 && $0 == "---" { fm = 2; next } fm != 1' "$1"; }
+md_body() { awk '{ sub(/\r$/, "") } NR == 1 && $0 == "---" { fm = 1; next } fm == 1 && $0 == "---" { fm = 2; next } fm != 1' "$1"; }
 
 # An unreadable input would read as "nothing installed" and prune every skill
 # or server, so stop before changing anything.
@@ -289,22 +289,33 @@ else
     [ -e "$claude_dir/skills/$n" ] || [ -e "$HOME/.agents/skills/$n" ] || [ -e "$skills_dir/$n" ] \
       || desktop_only=$(jq -c --arg n "$n" '. + [$n] | unique' <<< "$desktop_only")
   done
-  perms=$(jq -c --arg home "$HOME" --argjson desk "$desktop_only" '
+  perms=$(jq -c '[.[] | {action: "skill", resource: ., effect: "deny"}]' <<< "$desktop_only")
+  if [ ! -e "$settings" ]; then
+    :
+  elif perms=$(jq -c --arg home "$HOME" --argjson desk "$desktop_only" '
     def conv(e):
       (if test("^Bash\\(") then {action: "shell", resource: (capture("^Bash\\((?<r>.*)\\)$").r | sub(":\\*$"; "*"))}
       elif . == "Bash" then {action: "shell", resource: "*"}
       elif test("^(Read|Edit|Write)\\(") then capture("^(?<t>[A-Za-z]+)\\((?<r>.*)\\)$")
         | {action: (if .t == "Read" then "read" else "edit" end), resource: (.r | sub("^~/"; $home + "/"))}
       elif test("^Skill\\(") then {action: "skill", resource: (capture("^Skill\\((?<r>.*)\\)$").r | sub(":\\*$"; "*"))}
-      elif test("^mcp__") then {action: (sub("^mcp__(plugin_[^_]+_)?"; "") | sub("__"; "_")), resource: "*"}
+      elif test("^mcp__") then {action: (sub("^mcp__(plugin_[^_]+_)?"; "") | if test("__") then sub("__"; "_") else . + "_*" end), resource: "*"}
       else empty end) + {effect: e};
     (.permissions // {}) as $p
     | [($p.allow // [])[] | conv("allow")] + [($p.ask // [])[] | conv("ask")]
       + [($p.deny // [])[] | select(test("\\(!") | not) | conv("deny")]
       + [($p.deny // [])[] | select(test("\\(!")) | sub("\\(!"; "(") | conv("allow")
           | .resource |= (if test("/") then . else "**/" + . end)]
-      + [$desk[] | {action: "skill", resource: ., effect: "deny"}]' "$settings" 2> /dev/null) \
-    || perms=$(jq -c '[.[] | {action: "skill", resource: ., effect: "deny"}]' <<< "$desktop_only")
+      + [$desk[] | {action: "skill", resource: ., effect: "deny"}]' "$settings" 2> /dev/null); then
+    # an ask or deny rule with no engine equivalent (WebFetch, Agent, …) would
+    # otherwise vanish without a word
+    jq -r '.permissions // {} | ((.ask // []) + (.deny // []))[]
+      | select(test("^(Bash|Read|Edit|Write|Skill)\\(|^Bash$|^mcp__") | not)' "$settings" \
+      | while IFS= read -r rule; do warn "permission rule $rule has no OpenWork equivalent, left out"; done
+  else
+    echo "openwork-sync: could not translate the permissions in $settings" >&2
+    exit 1
+  fi
   body=$(jq -S --argjson mcp "$mcp" --argjson plugin "$plugins" --argjson ins "$instructions" --argjson perms "$perms" \
     --argjson agent "$agents" --argjson command "$commands" -n \
     '{"$schema": "https://opencode.ai/config.json", agent: $agent, command: $command, instructions: $ins, mcp: $mcp, permissions: $perms, plugin: $plugin}')
