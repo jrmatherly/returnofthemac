@@ -10,9 +10,12 @@
 //
 // A hook gets Claude Code's JSON on stdin, with the engine's tool names and
 // input mapped to Claude Code's (shell → Bash, write → Write, edit → Edit,
-// read → Read); other tools match no PostToolUse hook.
+// read → Read); other tools match no PostToolUse hook. Its environment
+// includes the env of Claude Code's user, project and local settings.
 import { spawn } from 'node:child_process'
 import { readFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
 
 const config = JSON.parse(
   readFileSync(new URL('./hooks.json', import.meta.url), 'utf8')
@@ -26,6 +29,27 @@ const toClaude = {
     { file_path: i.path, old_string: i.oldString, new_string: i.newString },
   ],
   read: (i) => ['Read', { file_path: i.path }],
+}
+
+// Read on every run, so a settings change applies to the next prompt, as in
+// Claude Code; a file that is missing or not JSON adds nothing
+function settingsEnv(dir) {
+  const env = {}
+  for (const file of [
+    join(
+      process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude'),
+      'settings.json'
+    ),
+    join(dir, '.claude', 'settings.json'),
+    join(dir, '.claude', 'settings.local.json'),
+  ]) {
+    try {
+      const vars = JSON.parse(readFileSync(file, 'utf8')).env
+      if (vars && typeof vars === 'object' && !Array.isArray(vars))
+        for (const [k, v] of Object.entries(vars)) env[k] = String(v)
+    } catch {}
+  }
+  return env
 }
 
 // A hook runs in its own process group, so the timeout reaches whatever it
@@ -49,6 +73,7 @@ function run(hook, payload, cwd) {
       detached: true,
       env: {
         ...process.env,
+        ...settingsEnv(cwd),
         PATH: config.path,
         CLAUDE_PROJECT_DIR: cwd,
         ...(hook.root ? { CLAUDE_PLUGIN_ROOT: hook.root } : {}),

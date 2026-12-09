@@ -182,22 +182,34 @@ cat > "$ad/hooks.json" << EOF
 {"path": "/usr/bin:/bin", "hooks": [
   {"event": "UserPromptSubmit", "command": "printf '{\"hookSpecificOutput\":{\"additionalContext\":\"PROMPT-CTX\"}}'", "label": "t"},
   {"event": "UserPromptSubmit", "command": "(sleep 30); echo LATE", "timeout": 1, "label": "t"},
+  {"event": "UserPromptSubmit", "command": "printf '%s|%s|%s|%s|%s' \"\$OW_T\" \"\$OW_U\" \"\$OW_V\" \"\$OW_N\" \"\$CLAUDE_PROJECT_DIR\"", "label": "t"},
   {"event": "PostToolUse", "matcher": "Edit|Write", "command": "cat > '$ad/stdin.json'; echo EDIT-NOTE", "label": "t"},
   {"event": "PostToolUse", "matcher": "Bash", "command": "echo SHELL-NOTE", "label": "t"}]}
 EOF
+# Claude Code's env settings reach the hooks, local over project over user,
+# with the adapter's PATH and CLAUDE_PROJECT_DIR winning; a file that isn't
+# JSON adds nothing
+mkdir -p "$ad/.claude" "$tmp/claude-user"
+echo '{"env": {"OW_T": "project", "OW_U": "project", "PATH": "/nope", "CLAUDE_PROJECT_DIR": "/nope"}}' > "$ad/.claude/settings.json"
+echo '{"env": {"OW_T": "local", "OW_N": 1}}' > "$ad/.claude/settings.local.json"
+echo '{"env": {"OW_U": "user", "OW_V": "user"}}' > "$tmp/claude-user/settings.json"
 started=$(date +%s)
-seen=$(cd "$ad" && PATH="/usr/bin:/bin:$(dirname "$(command -v node)")" node --input-type=module -e "
+seen=$(cd "$ad" && CLAUDE_CONFIG_DIR="$tmp/claude-user" PATH="/usr/bin:/bin:$(dirname "$(command -v node)")" node --input-type=module -e "
+import { writeFileSync } from 'node:fs'
 const hooks = {}; const injected = []
 const ctx = { location: { directory: '$ad' },
   session: { hook: async (n, f) => { hooks[n] = f }, synthetic: async (s) => { injected.push(s.text) } },
   tool: { hook: async (n, f) => { hooks[n] = f } } }
 await (await import('$ad/server.js')).default.setup(ctx)
 await hooks.prompt({ sessionID: 's1', prompt: { text: 'hi' } })
+writeFileSync('$ad/.claude/settings.local.json', 'not json')
+await hooks.prompt({ sessionID: 's1', prompt: { text: 'again' } })
 const ev = { tool: 'edit', sessionID: 's1', status: 'completed', input: { path: '/x.js', oldString: 'a', newString: 'b' }, result: { output: 'Edited', content: [{ type: 'text', text: 'Edited' }] } }
 await hooks['execute.after'](ev)
 console.log(JSON.stringify({ injected, output: ev.result.output, items: ev.result.content.length }))")
 [ $(($(date +%s) - started)) -lt 10 ] || fail "a hook whose child outlived its timeout held the prompt"
-[ "$seen" = '{"injected":["PROMPT-CTX"],"output":"Edited\n\nEDIT-NOTE","items":2}' ] || fail "the hooks adapter did not inject the prompt context or append only the matching edit hook's note: $seen"
+[ "$seen" = "{\"injected\":[\"PROMPT-CTX\",\"local|project|user|1|$ad\",\"PROMPT-CTX\",\"project|project|user||$ad\"],\"output\":\"Edited\\n\\nEDIT-NOTE\",\"items\":2}" ] \
+  || fail "the hooks adapter did not inject the prompt context with Claude Code's env settings, or append only the matching edit hook's note: $seen"
 jq -e '.hook_event_name == "PostToolUse" and .tool_name == "Edit" and .tool_input == {file_path: "/x.js", old_string: "a", new_string: "b"}' "$ad/stdin.json" > /dev/null \
   || fail "an edit hook did not get Claude Code's JSON: $(cat "$ad/stdin.json")"
 grep -qF "file://$home/.config/opencode/plugins/rtk.ts" "$own/rtk/server.js" || fail "the rtk wrapper does not re-export rtk.ts"
