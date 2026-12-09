@@ -24,7 +24,10 @@ fail() {
 }
 
 home="$tmp/home" dots="$tmp/dots"
-mkdir -p "$home/.claude/plugins" "$dots/agents" "$tmp/bin"
+mkdir -p "$home/.claude/plugins" "$home/.claude/rules" "$dots/agents" "$tmp/bin"
+# Claude Code's rules: one for every session, one scoped to paths
+echo "# Verify first" > "$home/.claude/rules/global.md"
+printf -- '---\npaths:\n  - "*.py"\n---\n# Python\n' > "$home/.claude/rules/scoped.md"
 printf '# comment\nmissing@nowhere\njstack@jrmatherly-skills\ndup@market' > "$dots/agents/openwork-plugins.txt"
 printf '#!/bin/sh\n' > "$tmp/bin/serena" && chmod +x "$tmp/bin/serena"
 # codegraph's installer writes its OpenCode instructions under XDG_CONFIG_HOME
@@ -86,7 +89,8 @@ jq -e '.mcp | has("tokened") or has("hindsight") or has("argkey") or has("querie
 [ "$(stat -f %Lp "$home/opencode.jsonc")" = 600 ] || fail "opencode.jsonc is not owner-only"
 ! grep -q s3cret "$home/opencode.jsonc" || fail "a secret reached opencode.jsonc"
 jq -e '.mcp.other.command == ["/x/o", "--context", "claude-code"]' <<< "$json" > /dev/null || fail "the ide rewrite reached a server other than Serena"
-jq -e --arg i "$dots/agents/instructions.md" '.instructions[0] == $i' <<< "$json" > /dev/null || fail "instructions not set"
+jq -e --arg i "$home/.claude/rules/global.md" '.instructions[0] == $i' <<< "$json" > /dev/null || fail "Claude Code's global rule is not the first instruction"
+! grep -q -e scoped.md -e agents/instructions.md <<< "$json" || fail "a path-scoped rule or the Amp/Codex instructions reached opencode.jsonc"
 own="$home/.config/openwork-sync"
 jq -e --arg h "$home/.hindsight/coding-agents" --arg r "$own/rtk" '.plugin == [$h, $r]' <<< "$json" > /dev/null || fail "the Hindsight and rtk plugins are not listed"
 grep -qF "file://$home/.config/opencode/plugins/rtk.ts" "$own/rtk/server.js" || fail "the rtk wrapper does not re-export rtk.ts"

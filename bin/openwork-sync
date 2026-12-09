@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# Give OpenWork the Claude Code plugin skills named in `agents/openwork-plugins.txt` and the user's portable MCP servers, and point it at `agents/instructions.md`. OpenWork's OpenCode engine never reads Claude plugins or `~/.config/opencode/opencode.json`, so this writes what it does read: skill folders in `~/.config/opencode/skills` and `~/opencode.jsonc`, which it finds by walking up from a workspace. `setup/misc.sh` and `sysup` run it after a plugin update, since plugin folders move with each version.
+# Give OpenWork the Claude Code plugin skills named in `agents/openwork-plugins.txt` and the user's portable MCP servers, and give it Claude Code's global rules as instructions. OpenWork's OpenCode engine never reads Claude plugins or `~/.config/opencode/opencode.json`, so this writes what it does read: skill folders in `~/.config/opencode/skills` and `~/opencode.jsonc`, which it finds by walking up from a workspace. `setup/misc.sh` and `sysup` run it after a plugin update, since plugin folders move with each version.
 #
 # - Sync skills, MCP servers and instructions:
 #
@@ -142,7 +142,16 @@ else
         ;;
     esac
   done < <(jq -r 'to_entries[] | "\(.key)\t\(.value | tojson)"' <<< "$servers")
-  plugins='[]' instructions=$(jq -cn --arg i "$DOTFILES/agents/instructions.md" '[$i]')
+  # Instructions: Claude Code's global rules, so OpenWork follows what Claude Code
+  # does (the engine already reads ~/.claude/CLAUDE.md). A rule with `paths:` in
+  # its frontmatter loads in Claude Code only beside matching files, which the
+  # engine can't do, so it stays out.
+  plugins='[]' instructions='[]'
+  for rule in "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/rules/*.md; do
+    [ -f "$rule" ] || continue
+    awk 'NR == 1 && $0 != "---" { exit 1 } NR > 1 && $0 == "---" { exit 1 } /^paths:/ { found = 1; exit } END { exit !found }' "$rule" && continue
+    instructions=$(jq -c --arg i "$rule" '. + [$i]' <<< "$instructions")
+  done
   [ ! -d "$hindsight_plugin" ] || plugins=$(jq -c --arg p "$hindsight_plugin" '. + [$p]' <<< "$plugins")
   # rtk owns rtk.ts (setup's `rtk init --opencode` rewrites it). The engine loads
   # a plugin only from a folder with an entry file, so this one re-exports it.
