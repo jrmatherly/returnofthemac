@@ -14,6 +14,7 @@ This index loads only when the rules are edited in the dotfiles repo (the `paths
 - **Tool checks**: `tool-checks.md`: verify with `command -v` before claiming a CLI isn't installed; a failed `npx --no-install` proves nothing.
 - **Catalog**: `catalog.md`: where the catalog of installed skills, commands, subagents and MCP servers lives, and how to rebuild it.
 - **Browser checks**: `chrome-devtools.md`: use the chrome-devtools MCP for UI reviews too; `emulate` for phone widths, where screenshots can be saved, reproduce at the reporter's viewport, re-run the motivating metric, close subagent pages.
+- **Which browser**: `browsers.md`: the OpenWork built-in browser for the person's tab (page tools arrive the turn after listing or opening it), chrome-devtools for audits, Scrapling for scraping.
 - **Handoffs**: `handoffs.md`: an open question names the check that settles it; inherited workaround lines are verified or dropped.
 - **jstack models**: `jstack-models.md`: which model and reasoning effort each jstack role runs on, as `model effort` lines (fable for judgment and prose, opus for code, all at medium effort). Written by `/jstack:setup-jstack`; re-run it to change the budget, or change one role in `dotfiles-settings`.
 - **Hindsight memory**: `hindsight.md`: how this machine's Hindsight coding-agent memory differs from the vendor defaults (opt-in paths, pinned version managed by `hindsight-memory`, the Claude subscription as provider, survey off) and how to credit, verify and correct recalled memory.
