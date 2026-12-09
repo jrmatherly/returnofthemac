@@ -133,6 +133,7 @@ check "init loads the login item" bootstrap "$(grep -vx -e print -e bootout "$HO
 check_true "the login item is a valid plist" plutil -lint -s "$plist"
 check "it runs the vendor's starter" "/usr/bin/env node $HOME/.hindsight/coding-agents/dist/daemon-start.js --harness launchd" "$(plutil -extract ProgramArguments json -o - "$plist" | jq -r 'join(" ")')"
 check "with rustup's cargo first on its PATH" "${HOMEBREW_PREFIX:-/opt/homebrew}/opt/rustup/bin" "$(plutil -extract EnvironmentVariables.PATH raw -o - "$plist" | cut -d: -f1)"
+check_true "and mise's shims, where node comes from on a Mac without a node formula" grep -qF ":${MISE_DATA_DIR:-$HOME/.local/share/mise}/shims:" <<< "$(plutil -extract EnvironmentVariables.PATH raw -o - "$plist")"
 check "and the Hindsight settings of the Claude settings env, nothing else" \
   "$(jq -cS '.env | with_entries(select(.key | startswith("HINDSIGHT_")))' "$repo/agents/claude-settings.json")" \
   "$(plutil -extract EnvironmentVariables json -o - "$plist" | jq -cS 'del(.PATH)')"
@@ -235,8 +236,15 @@ check "removed" '["~/dev/x","/opt/src","'"${HOME}"'2/x"]' "$(jq -c .optInPaths "
 check_true "paths remove of an unknown path exits 1" bash -c '! "$0" paths remove ~/nope 2> /dev/null' "$script"
 check_true "off writes disabled" hm off
 check "disabled true" true "$(jq .disabled "$cfg")"
+check_true "off unloads the login item and removes it, so no login loads it again" test ! -e "$HOME/agent-loaded" -a ! -e "$plist"
+hm upgrade > /dev/null
+check_true "upgrade (sysup) leaves it off while memory is off" test ! -e "$HOME/agent-loaded" -a ! -e "$plist"
 check_true "on clears it" hm on
 check "disabled false" false "$(jq .disabled "$cfg")"
+check_true "on writes and loads the login item again" test -e "$HOME/agent-loaded" -a -e "$plist"
+mkdir -p "$HOME/ro" && chmod 500 "$HOME/ro"
+check_true "a login item it cannot write fails instead of reading as unchanged" bash -c '! HOME="$1" "$0" on 2> /dev/null' "$script" "$HOME/ro"
+chmod 700 "$HOME/ro"
 check_true "survey on writes codebaseSurvey" hm survey on
 check "survey true" true "$(jq .codebaseSurvey "$cfg")"
 check_true "status prints the config summary" bash -c '"$0" status | grep -q "optInPaths"' "$script"
