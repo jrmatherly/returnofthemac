@@ -15,6 +15,8 @@ DOTFILES="${DOTFILES:-$(cd "$(dirname "$0")/.." && pwd -P)}"
 plugins_file="$DOTFILES/agents/openwork-plugins.txt"
 registry="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/installed_plugins.json"
 claude_json="$HOME/.claude.json"
+claude_dir="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+settings="$claude_dir/settings.json"
 skills_dir="$HOME/.config/opencode/skills"
 jsonc="$HOME/opencode.jsonc"
 marker=.openwork-sync
@@ -43,6 +45,11 @@ if [ -e "$registry" ] && ! jq -e . "$registry" > /dev/null 2>&1; then
 fi
 if [ -e "$claude_json" ] && ! jq -e . "$claude_json" > /dev/null 2>&1; then
   echo "openwork-sync: cannot read $claude_json" >&2
+  exit 1
+fi
+# would drop every permission rule, deny rules included
+if [ -e "$settings" ] && ! jq -e . "$settings" > /dev/null 2>&1; then
+  echo "openwork-sync: cannot read $settings" >&2
   exit 1
 fi
 
@@ -147,7 +154,7 @@ else
   # its frontmatter loads in Claude Code only beside matching files, which the
   # engine can't do, so it stays out.
   plugins='[]' instructions='[]'
-  for rule in "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/rules/*.md; do
+  for rule in "$claude_dir"/rules/*.md; do
     [ -f "$rule" ] || continue
     awk 'NR == 1 && $0 != "---" { exit 1 } NR > 1 && $0 == "---" { exit 1 } /^paths:/ { found = 1; exit } END { exit !found }' "$rule" && continue
     instructions=$(jq -c --arg i "$rule" '. + [$i]' <<< "$instructions")
@@ -177,8 +184,37 @@ else
     [ ! -f "$own_dir/opencode/AGENTS.md" ] \
       || instructions=$(jq -c --arg i "$own_dir/opencode/AGENTS.md" '. + [$i]' <<< "$instructions")
   fi
-  body=$(jq -S --argjson mcp "$mcp" --argjson plugin "$plugins" --argjson ins "$instructions" -n \
-    '{"$schema": "https://opencode.ai/config.json", instructions: $ins, mcp: $mcp, plugin: $plugin}')
+  # Permissions: Claude Code's rules, since OpenWork's Claude Code mode runs with
+  # every Claude Code setting off. The engine applies the last matching rule, so
+  # allow, ask and deny come in that order (Claude Code's precedence), and a
+  # deny's `!` exception follows as an allow. Last, a deny for each skill only
+  # Claude Desktop's synced folder has: the engine scans ~/.claude/skills
+  # recursively, Claude Code does not.
+  desktop_only='[]'
+  for f in "$claude_dir"/skills/synced/*/*/SKILL.md; do
+    [ -f "$f" ] || continue
+    n=$(basename "$(dirname "$f")")
+    [ -e "$claude_dir/skills/$n" ] || [ -e "$HOME/.agents/skills/$n" ] || [ -e "$skills_dir/$n" ] \
+      || desktop_only=$(jq -c --arg n "$n" '. + [$n] | unique' <<< "$desktop_only")
+  done
+  perms=$(jq -c --arg home "$HOME" --argjson desk "$desktop_only" '
+    def conv(e):
+      (if test("^Bash\\(") then {action: "shell", resource: (capture("^Bash\\((?<r>.*)\\)$").r | sub(":\\*$"; "*"))}
+      elif . == "Bash" then {action: "shell", resource: "*"}
+      elif test("^(Read|Edit|Write)\\(") then capture("^(?<t>[A-Za-z]+)\\((?<r>.*)\\)$")
+        | {action: (if .t == "Read" then "read" else "edit" end), resource: (.r | sub("^~/"; $home + "/"))}
+      elif test("^Skill\\(") then {action: "skill", resource: (capture("^Skill\\((?<r>.*)\\)$").r | sub(":\\*$"; "*"))}
+      elif test("^mcp__") then {action: (sub("^mcp__(plugin_[^_]+_)?"; "") | sub("__"; "_")), resource: "*"}
+      else empty end) + {effect: e};
+    (.permissions // {}) as $p
+    | [($p.allow // [])[] | conv("allow")] + [($p.ask // [])[] | conv("ask")]
+      + [($p.deny // [])[] | select(test("\\(!") | not) | conv("deny")]
+      + [($p.deny // [])[] | select(test("\\(!")) | sub("\\(!"; "(") | conv("allow")
+          | .resource |= (if test("/") then . else "**/" + . end)]
+      + [$desk[] | {action: "skill", resource: ., effect: "deny"}]' "$settings" 2> /dev/null) \
+    || perms=$(jq -c '[.[] | {action: "skill", resource: ., effect: "deny"}]' <<< "$desktop_only")
+  body=$(jq -S --argjson mcp "$mcp" --argjson plugin "$plugins" --argjson ins "$instructions" --argjson perms "$perms" -n \
+    '{"$schema": "https://opencode.ai/config.json", instructions: $ins, mcp: $mcp, permissions: $perms, plugin: $plugin}')
   new=$(printf '%s\n%s\n' "$banner" "$body")
   if [ "$new" != "$(cat "$jsonc" 2> /dev/null || true)" ]; then
     (umask 077 && printf '%s\n' "$new" > "$jsonc")

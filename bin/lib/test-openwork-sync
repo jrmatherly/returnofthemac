@@ -28,6 +28,18 @@ mkdir -p "$home/.claude/plugins" "$home/.claude/rules" "$dots/agents" "$tmp/bin"
 # Claude Code's rules: one for every session, one scoped to paths
 echo "# Verify first" > "$home/.claude/rules/global.md"
 printf -- '---\npaths:\n  - "*.py"\n---\n# Python\n' > "$home/.claude/rules/scoped.md"
+# Claude Code's permissions, one of each form the translation handles
+cat > "$home/.claude/settings.json" << 'EOF'
+{"permissions": {
+  "allow": ["Bash(git status:*)", "mcp__plugin_chrome-devtools-mcp_chrome-devtools__take_snapshot", "Skill(remember:*)", "WebSearch"],
+  "ask": ["Bash(curl *)", "mcp__rea__capture_*"],
+  "deny": ["Bash(npm i -g *)", "Read(~/.ssh/**)", "Read(**/.env)", "Read(!.env.example)"]
+}}
+EOF
+# Claude Desktop's synced skills: one only it has, one the user also has
+mkdir -p "$home/.claude/skills/synced/acct/morning" "$home/.claude/skills/synced/acct/mine2" "$home/.claude/skills/mine2"
+echo m > "$home/.claude/skills/synced/acct/morning/SKILL.md"
+echo m > "$home/.claude/skills/synced/acct/mine2/SKILL.md"
 printf '# comment\nmissing@nowhere\njstack@jrmatherly-skills\ndup@market' > "$dots/agents/openwork-plugins.txt"
 printf '#!/bin/sh\n' > "$tmp/bin/serena" && chmod +x "$tmp/bin/serena"
 # codegraph's installer writes its OpenCode instructions under XDG_CONFIG_HOME
@@ -91,6 +103,19 @@ jq -e '.mcp | has("tokened") or has("hindsight") or has("argkey") or has("querie
 jq -e '.mcp.other.command == ["/x/o", "--context", "claude-code"]' <<< "$json" > /dev/null || fail "the ide rewrite reached a server other than Serena"
 jq -e --arg i "$home/.claude/rules/global.md" '.instructions[0] == $i' <<< "$json" > /dev/null || fail "Claude Code's global rule is not the first instruction"
 ! grep -q -e scoped.md -e agents/instructions.md <<< "$json" || fail "a path-scoped rule or the Amp/Codex instructions reached opencode.jsonc"
+# shellcheck disable=SC2016 # $h is a jq variable
+expected=$(jq -cS -n --arg h "$home" '[
+  {action: "shell", resource: "git status*", effect: "allow"},
+  {action: "chrome-devtools_take_snapshot", resource: "*", effect: "allow"},
+  {action: "skill", resource: "remember*", effect: "allow"},
+  {action: "shell", resource: "curl *", effect: "ask"},
+  {action: "rea_capture_*", resource: "*", effect: "ask"},
+  {action: "shell", resource: "npm i -g *", effect: "deny"},
+  {action: "read", resource: ($h + "/.ssh/**"), effect: "deny"},
+  {action: "read", resource: "**/.env", effect: "deny"},
+  {action: "read", resource: "**/.env.example", effect: "allow"},
+  {action: "skill", resource: "morning", effect: "deny"}]')
+[ "$(jq -cS .permissions <<< "$json")" = "$expected" ] || fail "permissions are not Claude Code's in allow, ask, deny order with the Desktop-only skill denied last: $(jq -c .permissions <<< "$json")"
 own="$home/.config/openwork-sync"
 jq -e --arg h "$home/.hindsight/coding-agents" --arg r "$own/rtk" '.plugin == [$h, $r]' <<< "$json" > /dev/null || fail "the Hindsight and rtk plugins are not listed"
 grep -qF "file://$home/.config/opencode/plugins/rtk.ts" "$own/rtk/server.js" || fail "the rtk wrapper does not re-export rtk.ts"
@@ -127,6 +152,9 @@ echo 'not json' > "$home/.claude/plugins/installed_plugins.json"
 # No plugin registry (no Claude plugins yet): servers are still written
 rm "$home/.claude/plugins/installed_plugins.json" "$home/opencode.jsonc"
 echo '{"mcpServers": {"docs": {"type": "http", "url": "https://example.test/mcp"}}}' > "$home/.claude.json"
+cp "$home/.claude/settings.json" "$tmp/settings.keep" && echo '{"permissions": ' > "$home/.claude/settings.json"
+! sync > /dev/null || fail "a malformed settings.json did not fail the run with every other input valid (it would drop every deny rule)"
+mv "$tmp/settings.keep" "$home/.claude/settings.json"
 sync > /dev/null || fail "a missing plugin registry failed the run"
 jq -e '.mcp.docs' <(sed 1d "$home/opencode.jsonc") > /dev/null || fail "a missing plugin registry left opencode.jsonc unwritten"
 
