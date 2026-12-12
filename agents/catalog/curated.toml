@@ -287,12 +287,6 @@ desc = "PagerDuty's hosted MCP (https://mcp.pagerduty.com/mcp), declared by the 
 [mcp.slack]
 desc = "Slack's hosted MCP (https://mcp.slack.com/mcp), declared by the design, engineering, operations and productivity plugins. OAuth sign-in through /mcp."
 
-[mcp.jean]
-desc = "Jean desktop app's MCP server (registered by Jean in ~/.claude.json): its projects, worktrees and chat sessions, plus GitHub/Linear issues, PRs, reviews and merges driven through Jean."
-tools = "list_projects, create_worktree, create_session, send_chat_message, create_pull_request, merge_pull_request, run_review"
-[mcp.agent-browser]
-desc = "agent-browser as an MCP server (installed and registered by Jean): open pages, snapshot for element refs, click, fill, screenshot, tabs. The skills:agent-browser skill drives the same tool as a CLI."
-tools = "agent_browser_open, agent_browser_snapshot, agent_browser_click, agent_browser_fill, agent_browser_screenshot"
 
 # ---------- notes on confusable items ----------
 

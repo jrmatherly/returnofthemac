@@ -276,7 +276,7 @@ else
   fi
   # CodeGraph's instructions for OpenCode, where the tool is named
   # codegraph_codegraph_explore; its installer keeps the text current. A
-  # private XDG_CONFIG_HOME keeps it out of ~/.config/opencode, which Jean reads.
+  # private XDG_CONFIG_HOME keeps it out of ~/.config/opencode, which a standalone OpenCode reads.
   if [ -n "$(jq -r '.codegraph // empty' <<< "$mcp")" ]; then
     cg_before=$(cksum < "$own_dir/opencode/AGENTS.md" 2> /dev/null || true)
     XDG_CONFIG_HOME="$own_dir" codegraph install --yes --target opencode --location global --no-color > /dev/null 2>&1 \

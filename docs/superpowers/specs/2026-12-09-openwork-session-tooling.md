@@ -68,5 +68,5 @@ Probed on 2026-12-09 against the running OpenWork engine (`opencode2 serve`, the
 ## Also checked, no action
 
 - The permissions key is right: v2 uses `permissions` (an ordered rule list), and the deny rules apply.
-- `~/.config/opencode/opencode.json` (Jean's file, 11 `.bak` copies) is not read by OpenWork (`OPENCODE_CONFIG_DIR` points at OpenWork's own folder), so its `jean` server is absent from OpenWork. Known and intended (`bin/openwork-sync` comment on `~/.config/opencode`).
+- `~/.config/opencode/opencode.json` (Jean's file, 11 `.bak` copies) is not read by OpenWork (`OPENCODE_CONFIG_DIR` points at OpenWork's own folder), so its `jean` server is absent from OpenWork. Known and intended (`bin/openwork-sync` comment on `~/.config/opencode`). Jean, that file and agent-browser were removed from this Mac on 2026-12-12.
 - OpenWork 0.18.78 is newer than the docs changelog's latest entry (0.18.72).
