@@ -43,6 +43,13 @@ changes=0
 # 1 once a rule order OpenWork's v1 engine reads differently was written
 v1_override=0
 warn() { echo "openwork-sync: $*" >&2; }
+# resolve <command>: mise's shim when there is one, else the PATH lookup. An
+# activated shell (sysup's) finds a versioned install dir first, which flipped
+# the file on every run and dies when mise prunes that version.
+resolve() {
+  local shim="${MISE_DATA_DIR:-$HOME/.local/share/mise}/shims/$1"
+  if [ -x "$shim" ]; then echo "$shim"; else command -v "$1" || true; fi
+}
 
 # The app owns this file after the first write: it adds session tokens to it.
 if [ "${1:-}" = --org-bootstrap ]; then
@@ -248,7 +255,7 @@ else
   resolved=''
   while IFS=$'\t' read -r name cmd; do
     c=$cmd
-    [[ "$c" == /* ]] || c=$(command -v "$c" || true)
+    [[ "$c" == /* ]] || c=$(resolve "$c")
     if [ -z "$c" ]; then
       warn "$name: $cmd is not on PATH, skipped"
       continue
@@ -293,7 +300,7 @@ else
   # it handles. A hook that runs in the background (asyncRewake) or only under
   # an `if:` condition stays out.
   hooks='[]'
-  cg=$(command -v codegraph || true)
+  cg=$(resolve codegraph)
   if [ -n "$cg" ] && [ -e "$settings" ] \
     && jq -e '[.hooks.UserPromptSubmit[]?.hooks[]?.command] | any(startswith("codegraph prompt-hook"))' "$settings" > /dev/null; then
     hooks=$(jq -c --arg c "$cg prompt-hook" '. + [{event: "UserPromptSubmit", command: $c, label: "CodeGraph"}]' <<< "$hooks")

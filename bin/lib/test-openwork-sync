@@ -44,6 +44,8 @@ mkdir -p "$home/.claude/skills/synced/acct/morning" "$home/.claude/skills/synced
 echo m > "$home/.claude/skills/synced/acct/morning/SKILL.md"
 echo m > "$home/.claude/skills/synced/acct/mine2/SKILL.md"
 printf '#!/bin/sh\n' > "$tmp/bin/serena" && chmod +x "$tmp/bin/serena"
+# mise's shim wins over the PATH lookup (an activated PATH finds a versioned install first)
+mkdir -p "$home/.local/share/mise/shims" && cp "$tmp/bin/serena" "$home/.local/share/mise/shims/serena"
 # codegraph's installer writes its OpenCode instructions under XDG_CONFIG_HOME
 printf '#!/bin/sh\nmkdir -p "$XDG_CONFIG_HOME/opencode" && echo cg > "$XDG_CONFIG_HOME/opencode/AGENTS.md"\n' > "$tmp/bin/codegraph" && chmod +x "$tmp/bin/codegraph"
 mkdir -p "$home/.config/opencode/plugins" && echo 'export default {}' > "$home/.config/opencode/plugins/rtk.ts"
@@ -140,7 +142,7 @@ jq -e '.agent == {"jstack:reviewer": {description: "Reviews code, read-only.", m
 jq -e '.command == {"jstack:crlf": {description: "CRLF", template: "Body"}, "jstack:git:commit": {description: "Commit staged work", template: "Commit: $ARGUMENTS"}}' <<< "$json" > /dev/null \
   || fail "plugin commands are not commands named like Claude Code's: $(jq -c .command <<< "$json")"
 jq -e --arg r "$tmp/cache/jstack/v1" '.mcp.plugroot.command == [$r + "/bin/srv", "--root", $r]' <<< "$json" > /dev/null || fail "\${CLAUDE_PLUGIN_ROOT} was not expanded in a plugin server"
-jq -e --arg c "$tmp/bin/serena" '.mcp.serena.command == [$c, "start-mcp-server", "--context", "ide"]' <<< "$json" > /dev/null || fail "serena: bare command not resolved or context not ide"
+jq -e --arg c "$home/.local/share/mise/shims/serena" '.mcp.serena.command == [$c, "start-mcp-server", "--context", "ide"]' <<< "$json" > /dev/null || fail "serena: bare command not resolved or context not ide"
 jq -e '.mcp | has("tokened") or has("hindsight") or has("argkey") or has("queried") or has("dburl") or has("dbenv") or has("tokurl") | not' <<< "$json" > /dev/null || fail "a secret-carrying or skipped server was written"
 [ "$(stat -f %Lp "$home/opencode.jsonc")" = 600 ] || fail "opencode.jsonc is not owner-only"
 ! grep -q s3cret "$home/opencode.jsonc" || fail "a secret reached opencode.jsonc"
