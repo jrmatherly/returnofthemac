@@ -18,7 +18,7 @@ paths:
 - A run is not a transaction: a failed part leaves the earlier ones applied, and the fix is to rerun `./setup.sh`. Hooks and the task run on every bootstrap, so each `misc.sh` step checks state first and warns instead of failing.
 - Hooks run in mise's environment without `[tools]`; the task has them. In a global fragment `{{ config_root }}` is `$HOME`, so hooks and the task find the repo as `${DOTFILES:-$HOME/dotfiles}`.
 - Only one fragment may define `[tasks.bootstrap]`: a second definition replaces the first without a warning.
-- Order constraints in `misc.sh`: `claude-config restore` and the catalog run last so `npx skills` runs with the npm settings (`min-release-age`, `allow-git none`). After the tools it links `<mise data dir>/node_modules/typescript` to the global `npm:typescript` (`sysup` relinks it). `chmod +x` skips `*.md` so `bin/CLAUDE.md` stays non-executable.
+- Order constraints in `misc.sh`: `claude-config restore` and the catalog follow step `npm`, whose settings (`min-release-age`, `allow-git none`) `npx skills` needs. After the tools it links `<mise data dir>/node_modules/typescript` to the global `npm:typescript` (`sysup` relinks it). `chmod +x` skips `*.md` so `bin/CLAUDE.md` stays non-executable.
 - `aspire certs trust` has no y/N prompt and macOS may ask for the password, so it is skipped when already trusted and only a hint when non-interactive.
 - `--skip-codegraph` must leave an existing CodeGraph install untouched, including its mise shim: `setup.sh` sets `MISE_DISABLE_TOOLS` for the run and `misc.sh` reshims once without it. A bare `mise bootstrap` needs that variable and `DOTFILES_SKIP_CODEGRAPH=true`.
 - Every behavior change updates `setup/README.md` (and `docs/installation.md` for flags) in the same commit.

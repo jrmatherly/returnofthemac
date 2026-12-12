@@ -825,7 +825,7 @@ else
   ok "skipped: npm not found, so no npm config and no repo dependencies"
 fi
 
-# Last, after the npm settings above (min-release-age, allow-git none) so the
+# After the npm settings above (min-release-age, allow-git none) so the
 # skills restore's npx runs with them: Claude Code's plugins, base settings and
 # user skills from agents/claude-*
 # (`claude-config save` refreshes them; restore adds what's missing, drops
