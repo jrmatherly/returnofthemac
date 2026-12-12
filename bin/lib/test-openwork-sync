@@ -107,7 +107,7 @@ cat > "$home/.claude.json" << 'EOF'
 }}
 EOF
 
-sync() { HOME="$home" DOTFILES="$dots" OPENWORK_SERVER_JSON="$tmp/server.json" PATH="$tmp/bin:/usr/bin:/bin:$(dirname "$(command -v jq)")" bash "$repo/bin/openwork-sync" 2> "$tmp/err"; }
+sync() { HOME="$home" DOTFILES="$dots" OPENWORK_RUNTIME_DB="$tmp/runtime.sqlite" PATH="$tmp/bin:/usr/bin:/bin:$(dirname "$(command -v jq)")" bash "$repo/bin/openwork-sync" 2> "$tmp/err"; }
 skills="$home/.config/opencode/skills"
 
 version v1
@@ -224,7 +224,10 @@ git -C "$ws/w1" init -q && echo .opencode/ > "$ws/w1/.gitignore"
 git -C "$ws/w2" init -q
 for w in w1 w2 w4; do echo '{"enabledPlugins": {"jstack@jrmatherly-skills": false}}' > "$ws/$w/.claude/settings.local.json"; done
 echo '{"permissions": []}' > "$ws/w4/.opencode/opencode.jsonc"
-jq -n --arg w "$ws" '{workspaces: [{path: ($w + "/w1")}, {path: ($w + "/w2")}, {path: ($w + "/w3")}, {path: ($w + "/w4")}]}' > "$tmp/server.json"
+# OpenWork's own table: one row per workspace, plus a non-workspace row
+sqlite3 "$tmp/runtime.sqlite" "CREATE TABLE openwork_workspace_configs (workspace_id TEXT PRIMARY KEY NOT NULL, config_json TEXT NOT NULL, updated_at INTEGER NOT NULL);
+  INSERT INTO openwork_workspace_configs VALUES ('__managed_provider_auth__:managed-engine', '{\"providerIds\":[]}', 0);
+  $(for w in w1 w2 w3 w4; do printf "INSERT INTO openwork_workspace_configs VALUES ('%s', '{\"authorizedRoots\":[\"%s\"]}', 0);" "$w" "$ws/$w"; done)"
 sync > /dev/null || fail "a workspace sync exited non-zero"
 w1="$ws/w1/.opencode/opencode.jsonc"
 [ -f "$w1" ] && [ "$(head -n 1 "$w1")" = "// Written by openwork-sync from this project's .claude settings; edits are overwritten." ] \
@@ -252,7 +255,7 @@ echo '{"enabledPlugins": {"jstack@jrmatherly-skills": false}}' > "$ws/w1/.claude
 rm "$ws/w1/.gitignore"
 sync > /dev/null
 [ ! -e "$w1" ] || fail "a skill list was left in a .opencode/ git no longer ignores"
-rm "$tmp/server.json"
+rm "$tmp/runtime.sqlite"
 
 [ "$(sync)" = "OpenWork unchanged (2 skills, 7 MCP servers)" ] || fail "a second run was not idempotent"
 # a file under an earlier banner of the script is still its own

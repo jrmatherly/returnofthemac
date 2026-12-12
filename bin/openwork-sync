@@ -340,7 +340,8 @@ fi
 # it to .claude/settings.local.json) keeps its skills in the shared folder, so
 # the workspace's .opencode/opencode.jsonc denies them. The engine appends a
 # project's permissions to ~/opencode.jsonc's, so this holds only those denies.
-server_json="${OPENWORK_SERVER_JSON:-$HOME/.config/openwork/server.json}"
+# OpenWork 0.18.79 keeps its workspaces here and leaves server.json's list empty
+workspace_db="${OPENWORK_RUNTIME_DB:-$HOME/.config/openwork/runtime.sqlite}"
 ws_banner="// Written by openwork-sync from this project's .claude settings; edits are overwritten."
 # synced_skills <plugin id>: its skills that are in the shared folder
 synced_skills() {
@@ -400,7 +401,7 @@ while IFS= read -r ws; do
     (umask 077 && printf '%s\n' "$new" > "$out")
     changes=$((changes + 1))
   fi
-done < <([ ! -f "$server_json" ] || jq -r '.workspaces[]?.path // empty' "$server_json" 2> /dev/null || true)
+done < <([ ! -f "$workspace_db" ] || sqlite3 -readonly "$workspace_db" "SELECT r.value FROM openwork_workspace_configs w, json_each(w.config_json, '\$.authorizedRoots') r WHERE json_valid(w.config_json)" 2> /dev/null || true)
 
 skills=$(find "$skills_dir" -mindepth 2 -maxdepth 2 -name "$marker" | wc -l | tr -d ' ')
 servers=$(jq -r '.mcp.servers | length' <(sed 1d "$jsonc" 2> /dev/null) 2> /dev/null || echo 0)
