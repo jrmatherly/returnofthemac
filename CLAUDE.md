@@ -26,7 +26,7 @@ There is no build. `pnpm check` (`bin/lib/check`) is the gate: syntax checks, sh
 - `./setup.sh`: links the mise config, installs mise and the packages, then runs `mise bootstrap` (never macOS preferences, which are `set-defaults`). It's interactive. Flags: `./setup.sh --help`. From a terminal it logs each run to `private/setup-logs/<timestamp>.log` (via `script`), which `/validate-setup after` reads.
 - `mise dotfiles apply`: re-link only (`mise dotfiles status` shows drift). `./setup/dotfiles-extras.sh`: git identity, Firefox hard links, the `cot` and `code` links.
 - `sysup`: upgrades macOS, mise and its packages, runtimes and the agent tooling, printing one status line per step with full output in the git-ignored `logs/sysup-<timestamp>.log`. `setup.sh` only installs what's missing, unless run with `-- --upgrade`. Details: `.claude/rules/sysup.md`.
-- `help <bin-script>`: renders a script's header. Use it to verify new or edited `bin/` scripts.
+- `help <bin-script>`: renders a script's header.
 
 <!-- END AUTO-MANAGED -->
 
@@ -44,7 +44,7 @@ settings/         uv package dotfiles-settings: registry.toml + adapters, CLI, T
 app/              Swift menu bar app over `rotm settings`
 docs/             alias index + docs/gui/<app>.md cheat sheets (rendered by `help`); docs/superpowers/plans/ = open implementation plans (not applied yet); move each to plans/completed/ once fully implemented; docs/superpowers/specs/ = the assessments and designs those plans argue from; a spec moves to specs/completed/ when every plan built on it is completed (a spec with no plan, when its "built" or decision section records the work as shipped)
 vscode/User/      whole dir symlinked to ~/Library/Application Support/Code/User
-.github/          workflows: check.yml = `pnpm check` for PRs and pushes to main; fresh-install.yml = a manual install run; app-release.yml = the signed app build on `app-v*` tags
+.github/          workflows: check.yml = `pnpm check` for PRs and pushes to main; fresh-install.yml = a manual install run; app-release.yml = the signed app build on `app-v*` tags; skill-review.yml = a daily PR per untrusted skill that moved upstream
 agents/           instructions.md → Amp/Codex AGENTS.md; catalog/ = generator for `bin/claude-catalog`
 obsidian/ firefox/ mole/ colors/ etc.     app config + repo-owned themes
 icons/                                     vendored binaries, don't edit
