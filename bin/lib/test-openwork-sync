@@ -34,7 +34,7 @@ cat > "$home/.claude/settings.json" << 'EOF'
 {"enabledPlugins": {"missing@nowhere": true, "jstack@jrmatherly-skills": true, "dup@market": true, "off@market": false, "security-guidance@claude-plugins-official": true},
 "hooks": {"UserPromptSubmit": [{"hooks": [{"type": "command", "command": "codegraph prompt-hook"}]}]},
 "permissions": {
-  "allow": ["Bash(git status:*)", "mcp__plugin_chrome-devtools-mcp_chrome-devtools__take_snapshot", "Skill(remember:*)", "WebSearch"],
+  "allow": ["Bash(curl *)", "Bash(git status:*)", "mcp__plugin_chrome-devtools-mcp_chrome-devtools__take_snapshot", "mcp__srv__x", "Skill(remember:*)", "Skill(j-mode)", "Skill(j-*)", "WebSearch"],
   "ask": ["Bash(curl *)", "mcp__rea__capture_*"],
   "deny": ["Bash(npm i -g *)", "Read(~/.ssh/**)", "Read(**/.env)", "Read(!.env.example)", "mcp__srv", "WebFetch(domain:x.example)"]
 }}
@@ -107,7 +107,7 @@ cat > "$home/.claude.json" << 'EOF'
 }}
 EOF
 
-sync() { HOME="$home" DOTFILES="$dots" OPENWORK_RUNTIME_DB="$tmp/runtime.sqlite" PATH="$tmp/bin:/usr/bin:/bin:$(dirname "$(command -v jq)")" bash "$repo/bin/openwork-sync" 2> "$tmp/err"; }
+sync() { HOME="$home" DOTFILES="$dots" OPENWORK_SERVER_JSON="$tmp/server.json" OPENWORK_WORKSPACES_JSON="$tmp/workspaces.json" PATH="$tmp/bin:/usr/bin:/bin:$(dirname "$(command -v jq)")" bash "$repo/bin/openwork-sync" 2> "$tmp/err"; }
 skills="$home/.config/opencode/skills"
 
 version v1
@@ -132,37 +132,38 @@ grep -q '^openwork-sync: plugk: its env, args, URL or headers may hold a secret,
 [ ! -e "$skills/offskill" ] || fail "a plugin disabled in Claude Code reached OpenWork"
 
 json=$(sed 1d "$home/opencode.jsonc")
-jq -e '.mcp.servers.docs == {type: "remote", url: "https://example.test/mcp"}' <<< "$json" > /dev/null || fail "http server not mapped to remote, or a plugin server replaced the user's of the same name"
-jq -e '.mcp.servers.plugdefault.url == "https://default.example/mcp" and .mcp.servers.plugutm.url == "https://p.example/mcp?utm_source=plugin" and (.mcp.servers | has("plugtoken") or has("plugk") or has("plugfrag") | not)' <<< "$json" > /dev/null \
+jq -e '.mcp.docs == {type: "remote", url: "https://example.test/mcp"}' <<< "$json" > /dev/null || fail "http server not mapped to remote, or a plugin server replaced the user's of the same name"
+jq -e '.mcp.plugdefault.url == "https://default.example/mcp" and .mcp.plugutm.url == "https://p.example/mcp?utm_source=plugin" and (.mcp | has("plugtoken") or has("plugk") or has("plugfrag") | not)' <<< "$json" > /dev/null \
   || fail "a plugin server's \${VAR:-default} was not expanded, a harmless query string was dropped, or a secret query parameter got through"
-jq -e '.agents == {"jstack:reviewer": {description: "Reviews code, read-only.", mode: "subagent", system: "You review code."}, "dup:reviewer": {description: "The other plugin'"'"'s", mode: "subagent", system: "Other."}}' <<< "$json" > /dev/null \
-  || fail "plugin agents are not subagents named <plugin>:<name> (no description means skipped): $(jq -c .agents <<< "$json")"
-jq -e '.commands == {"jstack:crlf": {description: "CRLF", template: "Body"}, "jstack:git:commit": {description: "Commit staged work", template: "Commit: $ARGUMENTS"}}' <<< "$json" > /dev/null \
-  || fail "plugin commands are not commands named like Claude Code's: $(jq -c .commands <<< "$json")"
-jq -e --arg r "$tmp/cache/jstack/v1" '.mcp.servers.plugroot.command == [$r + "/bin/srv", "--root", $r]' <<< "$json" > /dev/null || fail "\${CLAUDE_PLUGIN_ROOT} was not expanded in a plugin server"
-jq -e --arg c "$tmp/bin/serena" '.mcp.servers.serena.command == [$c, "start-mcp-server", "--context", "ide"]' <<< "$json" > /dev/null || fail "serena: bare command not resolved or context not ide"
-jq -e '.mcp.servers | has("tokened") or has("hindsight") or has("argkey") or has("queried") or has("dburl") or has("dbenv") or has("tokurl") | not' <<< "$json" > /dev/null || fail "a secret-carrying or skipped server was written"
+jq -e '.agent == {"jstack:reviewer": {description: "Reviews code, read-only.", mode: "subagent", prompt: "You review code."}, "dup:reviewer": {description: "The other plugin'"'"'s", mode: "subagent", prompt: "Other."}}' <<< "$json" > /dev/null \
+  || fail "plugin agents are not subagents named <plugin>:<name> (no description means skipped): $(jq -c .agent <<< "$json")"
+jq -e '.command == {"jstack:crlf": {description: "CRLF", template: "Body"}, "jstack:git:commit": {description: "Commit staged work", template: "Commit: $ARGUMENTS"}}' <<< "$json" > /dev/null \
+  || fail "plugin commands are not commands named like Claude Code's: $(jq -c .command <<< "$json")"
+jq -e --arg r "$tmp/cache/jstack/v1" '.mcp.plugroot.command == [$r + "/bin/srv", "--root", $r]' <<< "$json" > /dev/null || fail "\${CLAUDE_PLUGIN_ROOT} was not expanded in a plugin server"
+jq -e --arg c "$tmp/bin/serena" '.mcp.serena.command == [$c, "start-mcp-server", "--context", "ide"]' <<< "$json" > /dev/null || fail "serena: bare command not resolved or context not ide"
+jq -e '.mcp | has("tokened") or has("hindsight") or has("argkey") or has("queried") or has("dburl") or has("dbenv") or has("tokurl") | not' <<< "$json" > /dev/null || fail "a secret-carrying or skipped server was written"
 [ "$(stat -f %Lp "$home/opencode.jsonc")" = 600 ] || fail "opencode.jsonc is not owner-only"
 ! grep -q s3cret "$home/opencode.jsonc" || fail "a secret reached opencode.jsonc"
-jq -e '.mcp.servers.other.command == ["/x/o", "--context", "claude-code"]' <<< "$json" > /dev/null || fail "the ide rewrite reached a server other than Serena"
+jq -e '.mcp.other.command == ["/x/o", "--context", "claude-code"]' <<< "$json" > /dev/null || fail "the ide rewrite reached a server other than Serena"
 jq -e --arg i "$home/.claude/rules/global.md" '.instructions[0] == $i' <<< "$json" > /dev/null || fail "Claude Code's global rule is not the first instruction"
 ! grep -q -e scoped.md -e agents/instructions.md <<< "$json" || fail "a path-scoped rule or the Amp/Codex instructions reached opencode.jsonc"
-# shellcheck disable=SC2016 # $h is a jq variable
-expected=$(jq -cS -n --arg h "$home" '[
-  {action: "shell", resource: "git status*", effect: "allow"},
-  {action: "chrome-devtools_take_snapshot", resource: "*", effect: "allow"},
-  {action: "skill", resource: "remember*", effect: "allow"},
-  {action: "shell", resource: "curl *", effect: "ask"},
-  {action: "rea_capture_*", resource: "*", effect: "ask"},
-  {action: "shell", resource: "npm i -g *", effect: "deny"},
-  {action: "read", resource: ($h + "/.ssh/**"), effect: "deny"},
-  {action: "read", resource: "**/.env", effect: "deny"},
-  {action: "srv_*", resource: "*", effect: "deny"},
-  {action: "read", resource: "**/.env.example", effect: "allow"},
-  {action: "skill", resource: "morning", effect: "deny"}]')
-[ "$(jq -cS .permissions <<< "$json")" = "$expected" ] || fail "permissions are not Claude Code's in allow, ask, deny order with the Desktop-only skill denied last: $(jq -c .permissions <<< "$json")"
+# OpenCode 1.x's map: keys in first-rule order, and a repeated pattern (curl *,
+# allowed then asked) sits where its last rule puts it, since the last match wins
+expected=$(jq -c -n --arg h "$home" '{
+  bash: {"git status*": "allow", "curl *": "ask", "npm i -g *": "deny"},
+  "chrome-devtools_take_snapshot": {"*": "allow"},
+  "srv_x": {"*": "allow"},
+  skill: {"remember*": "allow", "j-mode": "allow", "j-*": "allow", morning: "deny"},
+  "rea_capture_*": {"*": "ask"},
+  read: {($h + "/.ssh/**"): "deny", "**/.env": "deny", "**/.env.example": "allow"},
+  "srv_*": {"*": "deny"}}')
+[ "$(jq -c .permission <<< "$json")" = "$expected" ] || fail "permission is not Claude Code's rules as an ordered OpenCode 1.x map: $(jq -c .permission <<< "$json")"
+jq -e '[.. | objects | has("permissions") or has("agents") or has("commands") or has("plugins") or has("servers")] | any | not' <<< "$json" > /dev/null \
+  || fail "opencode.jsonc has an OpenCode 2.x key name, which OpenWork's 1.x engine rejects"
+grep -qF "openwork-sync: permission key srv_* comes after srv_x and overrides it in OpenWork's v1 engine" "$tmp/err" \
+  || fail "a wildcard permission key after a key it matches was not reported"
 own="$home/.config/openwork-sync"
-jq -e --arg h "$home/.hindsight/coding-agents" --arg r "$own/rtk" --arg c "$own/claude-hooks" '.plugins == [$h, $r, $c]' <<< "$json" > /dev/null || fail "the Hindsight, rtk and Claude hooks plugins are not listed"
+jq -e --arg h "$home/.hindsight/coding-agents" --arg r "$own/rtk" --arg c "$own/claude-hooks" '.plugin == [$h, $r, $c]' <<< "$json" > /dev/null || fail "the Hindsight, rtk and Claude hooks plugins are not listed"
 cmp -s "$own/claude-hooks/server.js" "$repo/agents/openwork-claude-hooks.js" || fail "the Claude hooks plugin is not the repo's adapter"
 # shellcheck disable=SC2016 # $sg and $cg are jq variables
 jq -e --arg sg "$tmp/cache/sg" --arg cg "$tmp/bin/codegraph" '.hooks == [
@@ -213,33 +214,57 @@ console.log(JSON.stringify({ injected, output: ev.result.output, items: ev.resul
 jq -e '.hook_event_name == "PostToolUse" and .tool_name == "Edit" and .tool_input == {file_path: "/x.js", old_string: "a", new_string: "b"}' "$ad/stdin.json" > /dev/null \
   || fail "an edit hook did not get Claude Code's JSON: $(cat "$ad/stdin.json")"
 grep -qF "file://$home/.config/opencode/plugins/rtk.ts" "$own/rtk/server.js" || fail "the rtk wrapper does not re-export rtk.ts"
+jq -e '.main == "server.js"' "$own/rtk/package.json" > /dev/null || fail "a plugin wrapper's package.json has no main, which OpenCode 1.x needs to load it"
 jq -e --arg c "$own/opencode/AGENTS.md" '.instructions[1] == $c' <<< "$json" > /dev/null || fail "CodeGraph's OpenCode instructions are not listed"
 
 # OpenWork workspaces: a plugin a project turns off has its skills denied there,
 # except one an enabled plugin also ships (how); only in a git-ignored .opencode/,
 # never over a file of someone else's, and a missing workspace is skipped quietly
 ws="$tmp/ws"
-mkdir -p "$ws/w1/.claude" "$ws/w2/.claude" "$ws/w4/.claude" "$ws/w4/.opencode"
+mkdir -p "$ws/w1/.claude" "$ws/w2/.claude" "$ws/w4/.claude" "$ws/w4/.opencode" "$ws/w5/.claude"
 git -C "$ws/w1" init -q && echo .opencode/ > "$ws/w1/.gitignore"
 git -C "$ws/w2" init -q
-for w in w1 w2 w4; do echo '{"enabledPlugins": {"jstack@jrmatherly-skills": false}}' > "$ws/$w/.claude/settings.local.json"; done
+for w in w1 w2 w4 w5; do echo '{"enabledPlugins": {"jstack@jrmatherly-skills": false}}' > "$ws/$w/.claude/settings.local.json"; done
 echo '{"permissions": []}' > "$ws/w4/.opencode/opencode.jsonc"
-# OpenWork's own table: one row per workspace, plus a non-workspace row
-sqlite3 "$tmp/runtime.sqlite" "CREATE TABLE openwork_workspace_configs (workspace_id TEXT PRIMARY KEY NOT NULL, config_json TEXT NOT NULL, updated_at INTEGER NOT NULL);
-  INSERT INTO openwork_workspace_configs VALUES ('__managed_provider_auth__:managed-engine', '{\"providerIds\":[]}', 0);
-  $(for w in w1 w2 w3 w4; do printf "INSERT INTO openwork_workspace_configs VALUES ('%s', '{\"authorizedRoots\":[\"%s\"]}', 0);" "$w" "$ws/$w"; done)"
+# w5 is a remote workspace, whose path is not this Mac's
+jq -n --arg w "$ws" '{workspaces: [{path: ($w + "/w1")}, {path: ($w + "/w2")}, {path: ($w + "/w3")}, {path: ($w + "/w4")}, {path: ($w + "/w5"), workspaceType: "remote"}]}' > "$tmp/server.json"
 sync > /dev/null || fail "a workspace sync exited non-zero"
 w1="$ws/w1/.opencode/opencode.jsonc"
 [ -f "$w1" ] && [ "$(head -n 1 "$w1")" = "// Written by openwork-sync from this project's .claude settings; edits are overwritten." ] \
   || fail "w1's .opencode/opencode.jsonc is missing or has no banner"
-jq -e '.permissions == [{action: "skill", resource: "j-mode", effect: "deny"}]' <(sed 1d "$w1") > /dev/null \
+jq -e '. == {"$schema": "https://opencode.ai/config.json", permission: {skill: {"j-mode": "deny"}}}' <(sed 1d "$w1") > /dev/null \
   || fail "w1 does not deny exactly j-mode (how is shipped by an enabled plugin, reflect is the user's): $(sed 1d "$w1")"
+grep -qF "openwork-sync: $ws/w1: the global skill pattern j-* comes after j-mode and overrides its deny" "$tmp/err" \
+  || fail "a workspace deny a later global skill pattern overrides was not reported"
+[ ! -e "$ws/w5/.opencode/opencode.jsonc" ] || fail "a remote workspace got a skill list"
 [ ! -e "$ws/w2/.opencode/opencode.jsonc" ] || fail "a skill list was written into a .opencode/ git does not ignore"
 grep -qF "openwork-sync: $ws/w2/.opencode is not git-ignored, skipped its skill list" "$tmp/err" || fail "a workspace whose .opencode/ is not git-ignored was not reported"
 ! grep -q w3 "$tmp/err" || fail "a workspace that no longer exists was reported"
 [ "$(cat "$ws/w4/.opencode/opencode.jsonc")" = '{"permissions": []}' ] || fail "a foreign .opencode/opencode.jsonc was overwritten"
 grep -qF "$ws/w4/.opencode/opencode.jsonc was not written by openwork-sync, left alone" "$tmp/err" || fail "a foreign .opencode/opencode.jsonc was not reported"
 [ "$(sync)" = "OpenWork unchanged (2 skills, 7 MCP servers)" ] || fail "a second workspace sync was not idempotent"
+# OpenWork's panels write into the file and keep the banner: left alone, then
+# the shape of earlier versions is still ours and is rewritten
+cp "$w1" "$tmp/w1.keep"
+{ head -n 1 "$tmp/w1.keep" && sed 1d "$tmp/w1.keep" | jq '. + {plugin: ["x"]}'; } > "$w1"
+cp "$w1" "$tmp/w1.edited"
+sync > /dev/null
+cmp -s "$w1" "$tmp/w1.edited" || fail "a workspace file OpenWork edited was overwritten"
+grep -qF "openwork-sync: $w1 was edited outside openwork-sync, left alone" "$tmp/err" || fail "a workspace file OpenWork edited was not reported"
+{ head -n 1 "$tmp/w1.keep" && sed 1d "$tmp/w1.keep" | jq '.permission.bash = {"x*": "allow"}'; } > "$w1"
+cp "$w1" "$tmp/w1.edited"
+sync > /dev/null
+cmp -s "$w1" "$tmp/w1.edited" || fail "a workspace file with a permission key OpenWork added was overwritten"
+{ head -n 1 "$tmp/w1.keep" && echo '{"$schema": "https://opencode.ai/config.json", "permissions": [{"action": "skill", "resource": "j-mode", "effect": "deny"}]}'; } > "$w1"
+sync > /dev/null
+cmp -s "$w1" "$tmp/w1.keep" || fail "a workspace file in the OpenCode 2.x shape was not rewritten"
+# with no server.json, the app's own list
+mv "$tmp/server.json" "$tmp/server.keep"
+jq -n --arg w "$ws" '{workspaces: [{path: ($w + "/w1")}]}' > "$tmp/workspaces.json"
+rm "$w1"
+sync > /dev/null && [ -f "$w1" ] || fail "the workspace list was not read from openwork-workspaces.json without server.json"
+rm "$tmp/workspaces.json"
+mv "$tmp/server.keep" "$tmp/server.json"
 echo '{"enabledPlugins": {"jstack@jrmatherly-skills": true}}' > "$ws/w1/.claude/settings.local.json"
 [ "$(sync)" = "OpenWork updated (2 skills, 7 MCP servers)" ] || fail "turning a plugin back on was not counted as a change"
 [ ! -e "$w1" ] || fail "w1's skill list was kept after its plugin was turned back on"
@@ -255,12 +280,11 @@ echo '{"enabledPlugins": {"jstack@jrmatherly-skills": false}}' > "$ws/w1/.claude
 rm "$ws/w1/.gitignore"
 sync > /dev/null
 [ ! -e "$w1" ] || fail "a skill list was left in a .opencode/ git no longer ignores"
-# a workspace list OpenWork moved again fails the run, loudly
-rm "$tmp/runtime.sqlite"
-sqlite3 "$tmp/runtime.sqlite" "CREATE TABLE renamed (x TEXT);"
+# an unreadable workspace list fails the run, loudly
+echo 'not json' > "$tmp/server.json"
 ! sync > /dev/null || fail "an unreadable workspace list did not fail the run"
 grep -qF "could not read the workspace list" "$tmp/err" || fail "an unreadable workspace list was not reported"
-rm "$tmp/runtime.sqlite"
+rm "$tmp/server.json"
 
 [ "$(sync)" = "OpenWork unchanged (2 skills, 7 MCP servers)" ] || fail "a second run was not idempotent"
 # a file under an earlier banner of the script is still its own
@@ -305,7 +329,7 @@ jq '.permissions.deny = [3]' "$home/.claude/settings.json" > "$tmp/s.json" && cp
 [ ! -e "$home/opencode.jsonc" ] || fail "a failed permission translation wrote opencode.jsonc"
 mv "$tmp/settings.keep" "$home/.claude/settings.json"
 sync > /dev/null || fail "a missing plugin registry failed the run"
-jq -e '.mcp.servers.docs' <(sed 1d "$home/opencode.jsonc") > /dev/null || fail "a missing plugin registry left opencode.jsonc unwritten"
+jq -e '.mcp.docs' <(sed 1d "$home/opencode.jsonc") > /dev/null || fail "a missing plugin registry left opencode.jsonc unwritten"
 
 # A dangling link at a skill path is not ours to replace
 version v3
@@ -313,5 +337,21 @@ echo '{}' > "$home/.claude.json"
 ln -s "$tmp/nowhere" "$skills/how"
 sync > /dev/null || fail "a dangling link at a skill path stopped the run"
 [ -L "$skills/how" ] || fail "a dangling link at a skill path was replaced"
+
+# OpenWork's organization bootstrap: written once, only for an https URL
+boot="$home/.config/openwork/desktop-bootstrap.json"
+org() { env -u DOTFILES_OPENWORK_ORG_URL HOME="$home" PATH="/usr/bin:/bin:$(dirname "$(command -v jq)")" ${1:+DOTFILES_OPENWORK_ORG_URL="$1"} bash "$repo/bin/openwork-sync" --org-bootstrap 2> "$tmp/err"; }
+[ -z "$(org)" ] && [ ! -e "$boot" ] || fail "an unset org URL wrote or said something"
+! org http://org.example > /dev/null && [ ! -e "$boot" ] || fail "a non-https org URL was written"
+grep -qF "not an https:// URL" "$tmp/err" || fail "a non-https org URL was not reported"
+for u in https:// 'https://org.example/a b'; do
+  ! org "$u" > /dev/null && [ ! -e "$boot" ] || fail "the org URL '$u' was written"
+done
+org https://org.example > /dev/null || fail "the org bootstrap failed"
+jq -e '(keys == ["apiBaseUrl", "baseUrl", "writtenAt"]) and .baseUrl == "https://org.example" and .apiBaseUrl == .baseUrl and (.writtenAt | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T"))' "$boot" > /dev/null \
+  || fail "desktop-bootstrap.json is not the org URL and a timestamp: $(cat "$boot")"
+[ "$(stat -f %Lp "$boot")" = 600 ] || fail "desktop-bootstrap.json is not owner-only"
+cp "$boot" "$tmp/boot.keep"
+[ -z "$(org https://other.example)" ] && cmp -s "$boot" "$tmp/boot.keep" || fail "an existing desktop-bootstrap.json was touched"
 
 echo "openwork-sync: all checks passed"

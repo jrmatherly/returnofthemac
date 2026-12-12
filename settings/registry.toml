@@ -1163,6 +1163,18 @@ default = ""
 access = "rw"
 
 [[setting]]
+id = "agents.openwork_org_url"
+section = "Agents"
+label = "OpenWork organization server"
+help = "The open-cowork (Den) organization URL that setup writes once into OpenWork's desktop-bootstrap.json when that file is missing. It stays on this Mac and is never committed."
+kind = "env"
+key = "DOTFILES_OPENWORK_ORG_URL"
+type = "string"
+default = ""
+access = "rw"
+scope = "machine"
+
+[[setting]]
 id = "hindsight.enabled"
 section = "Agents"
 label = "Hindsight memory"

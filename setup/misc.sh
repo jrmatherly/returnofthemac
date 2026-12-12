@@ -905,6 +905,19 @@ elif $agents_on && [ -d /Applications/OpenWork.app ]; then
     record_change other OpenWork "skills and opencode.jsonc synced"
   fi
 fi
+# The owner's organization server (DOTFILES_OPENWORK_ORG_URL, machine-scoped),
+# written once: the app then owns the file. Not in sysup.
+if $agents_on && [ -d /Applications/OpenWork.app ] && [ -n "${DOTFILES_OPENWORK_ORG_URL:-}" ]; then
+  step 'OpenWork org'
+  if ! capture "$DOTFILES_DIR/bin/openwork-sync" --org-bootstrap; then
+    warning "${out#openwork-sync: }"
+  elif [ -n "$out" ]; then
+    changed "$out"
+    record_change file desktop-bootstrap.json "OpenWork organization server"
+  else
+    ok "desktop-bootstrap.json present"
+  fi
+fi
 
 # The menu bar app, once the packages have put it in /Applications
 if module_on menubar 'menu bar app'; then

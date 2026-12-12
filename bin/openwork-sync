@@ -6,6 +6,10 @@
 #
 # `openwork-sync`
 #
+# - Write OpenWork's desktop-bootstrap.json once, from `DOTFILES_OPENWORK_ORG_URL` (setup does this; nothing when the file exists):
+#
+# `openwork-sync --org-bootstrap`
+#
 # ---
 # License: MIT
 
@@ -37,6 +41,27 @@ command -v jq > /dev/null || {
 
 changes=0
 warn() { echo "openwork-sync: $*" >&2; }
+
+# The app owns this file after the first write: it adds session tokens to it.
+if [ "${1:-}" = --org-bootstrap ]; then
+  url=${DOTFILES_OPENWORK_ORG_URL:-} boot="$HOME/.config/openwork/desktop-bootstrap.json"
+  [ -n "$url" ] && [ ! -e "$boot" ] && [ ! -L "$boot" ] || exit 0
+  if ! [[ "$url" =~ ^https://[^/[:space:]]+[^[:space:]]*$ ]]; then
+    warn "DOTFILES_OPENWORK_ORG_URL is not an https:// URL, desktop-bootstrap.json not written"
+    exit 1
+  fi
+  [ -d "${boot%/*}" ] || { mkdir -p "$HOME/.config" && mkdir -m 700 "${boot%/*}"; }
+  # a temp file and mv -n: never a half-written file, never over one the app just made
+  tmp=$(umask 077 && mktemp "${boot%/*}/.desktop-bootstrap.XXXXXX")
+  jq -n --arg u "$url" --arg t "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '{baseUrl: $u, apiBaseUrl: $u, writtenAt: $t}' > "$tmp"
+  mv -n "$tmp" "$boot"
+  if [ -e "$tmp" ]; then
+    rm -f "$tmp"
+    exit 0
+  fi
+  echo "wrote $boot for $url"
+  exit 0
+fi
 # front_field <file.md> <key>: a frontmatter value, a folded (>, |) one joined on one line
 front_field() {
   awk -v key="$2" '{ sub(/\r$/, "") } NR == 1 && $0 == "---" { fm = 1; next }
@@ -161,7 +186,7 @@ else
         # Claude Code loads no agent without a description
         [ "$kind" = command ] || [ -n "$desc" ] || continue
         entry=$(jq -cn --arg kind "$kind" --arg d "$desc" --arg b "$(md_body "$md")" '
-          if $kind == "agent" then {description: $d, mode: "subagent", system: $b} else {description: $d, template: $b} end')
+          if $kind == "agent" then {description: $d, mode: "subagent", prompt: $b} else {description: $d, template: $b} end')
         if [ "$kind" = agent ]; then
           if jq -e --arg n "$name" 'has($n)' <<< "$agents" > /dev/null; then
             warn "$id has two agents named ${name#*:}, kept the first"
@@ -234,7 +259,7 @@ else
   wrap() {
     local dir="$own_dir/$1" pair
     mkdir -p "$dir"
-    for pair in "package.json"$'\t''{"type":"module"}' "server.js"$'\t'"$2"; do
+    for pair in "package.json"$'\t''{"type":"module","main":"server.js"}' "server.js"$'\t'"$2"; do
       if [ "$(cat "$dir/${pair%%$'\t'*}" 2> /dev/null || true)" != "${pair#*$'\t'}" ]; then
         printf '%s\n' "${pair#*$'\t'}" > "$dir/${pair%%$'\t'*}"
         changes=$((changes + 1))
@@ -325,9 +350,26 @@ else
     echo "openwork-sync: could not translate the permissions in $settings" >&2
     exit 1
   fi
-  body=$(jq -S --argjson mcp "$mcp" --argjson plugin "$plugins" --argjson ins "$instructions" --argjson perms "$perms" \
+  # OpenCode 1.x key names: OpenWork's v1 engine rejects v2's (`permissions`
+  # anywhere), and v2 converts these back. v1 applies the last matching pattern
+  # of a key, so a repeated pattern moves to its last rule's place. No -S, which
+  # would reorder the patterns.
+  body=$(jq --argjson mcp "$mcp" --argjson plugin "$plugins" --argjson ins "$instructions" --argjson perms "$perms" \
     --argjson agent "$agents" --argjson command "$commands" -n \
-    '{"$schema": "https://opencode.ai/config.json", agents: $agent, commands: $command, instructions: $ins, mcp: {servers: $mcp}, permissions: $perms, plugins: $plugin}')
+    '{"$schema": "https://opencode.ai/config.json", agent: $agent, command: $command, instructions: $ins, mcp: $mcp,
+      permission: (reduce $perms[] as $r ({}; ($r.action | if . == "shell" then "bash" else . end) as $k
+        | .[$k] = ((.[$k] // {}) | del(.[$r.resource]) | .[$r.resource] = $r.effect))), plugin: $plugin}')
+  # v1 takes the last match across keys too, so a wildcard key after a key it
+  # matches overrides that key's rules there
+  pkeys=$(jq -r '.permission | keys_unsorted[]' <<< "$body")
+  while IFS= read -r wkey; do
+    case $wkey in *'*'*) ;; *) continue ;; esac
+    while IFS= read -r k; do
+      [ "$k" != "$wkey" ] || break
+      # shellcheck disable=SC2053 # $wkey is a glob on purpose
+      [[ "$k" != $wkey ]] || warn "permission key $wkey comes after $k and overrides it in OpenWork's v1 engine"
+    done <<< "$pkeys"
+  done <<< "$pkeys"
   new=$(printf '%s\n%s\n' "$banner" "$body")
   if [ "$new" != "$(cat "$jsonc" 2> /dev/null || true)" ]; then
     (umask 077 && printf '%s\n' "$new" > "$jsonc")
@@ -338,10 +380,11 @@ fi
 
 # Per-workspace skill denies: a plugin a project turns off (claude-stack writes
 # it to .claude/settings.local.json) keeps its skills in the shared folder, so
-# the workspace's .opencode/opencode.jsonc denies them. The engine appends a
-# project's permissions to ~/opencode.jsonc's, so this holds only those denies.
-# OpenWork 0.18.79 keeps its workspaces here and leaves server.json's list empty
-workspace_db="${OPENWORK_RUNTIME_DB:-$HOME/.config/openwork/runtime.sqlite}"
+# the workspace's .opencode/opencode.jsonc denies them. The engine merges a
+# project's permissions into ~/opencode.jsonc's, so this holds only those denies.
+# server.json is the embedded server's own list; runtime.sqlite keeps rows of removed workspaces
+server_json="${OPENWORK_SERVER_JSON:-$HOME/.config/openwork/server.json}"
+workspaces_json="${OPENWORK_WORKSPACES_JSON:-$HOME/Library/Application Support/com.differentai.openwork/openwork-workspaces.json}"
 ws_banner="// Written by openwork-sync from this project's .claude settings; edits are overwritten."
 # synced_skills <plugin id>: its skills that are in the shared folder
 synced_skills() {
@@ -355,14 +398,17 @@ synced_skills() {
 }
 # An OpenWork update moved this list once (server.json), so a failed read
 # fails the run instead of quietly finding no workspaces
-workspaces='' ws_failed=0
-# A missing file is silent: OpenWork writes it on first launch. The timeout
-# waits out OpenWork's own writes (rollback journal: a reader gets "locked").
-if [ -f "$workspace_db" ] && ! workspaces=$(sqlite3 -readonly -cmd '.timeout 3000' "$workspace_db" "SELECT r.value FROM openwork_workspace_configs w, json_each(w.config_json, '\$.authorizedRoots') r WHERE json_valid(w.config_json)" 2>&1); then
-  warn "could not read the workspace list in $workspace_db; OpenWork may have moved it: $workspaces"
+workspaces='' ws_failed=0 ws_file=$server_json
+[ -f "$ws_file" ] || ws_file=$workspaces_json
+# A missing file is silent: OpenWork writes it on first launch.
+if [ -f "$ws_file" ] && ! workspaces=$(jq -r '.workspaces[]? | select(.workspaceType != "remote") | .path // empty' "$ws_file" 2>&1); then
+  warn "could not read the workspace list in $ws_file; OpenWork may have moved it: $workspaces"
   workspaces=''
   ws_failed=1
 fi
+# v1 merges a project's skill map into the global one: a name the global map
+# already has keeps its place there, so a later global pattern still wins over the project's deny
+global_skill=$(sed 1d "$jsonc" 2> /dev/null | jq -r '.permission.skill // {} | to_entries[] | "\(.key)\t\(.value)"' 2> /dev/null || true)
 while IFS= read -r ws; do
   [ -n "$ws" ] && [ -d "$ws" ] || continue
   out="$ws/.opencode/opencode.jsonc"
@@ -382,11 +428,16 @@ while IFS= read -r ws; do
   off_ids='' on_ids=''
   while IFS= read -r id; do off_ids+="$(synced_skills "$id")"$'\n'; done < <(jq -r '.off[]' <<< "$plugs")
   while IFS= read -r id; do on_ids+="$(synced_skills "$id")"$'\n'; done < <(jq -r '.on[]' <<< "$plugs")
-  rules=$(jq -cn --arg off "$off_ids" --arg on "$on_ids" '($on | split("\n")) as $on
-    | [$off | split("\n") | unique[] | select(. != "" and (IN($on[]) | not)) | {action: "skill", resource: ., effect: "deny"}]')
+  denies=$(jq -cn --arg off "$off_ids" --arg on "$on_ids" '($on | split("\n")) as $on
+    | [$off | split("\n") | unique[] | select(. != "" and (IN($on[]) | not))]')
   mine=0
   [ ! -e "$out" ] || [ "$(head -n 1 "$out")" != "$ws_banner" ] || mine=1
-  if [ "$rules" = '[]' ]; then
+  # OpenWork's plugin, MCP and provider panels write into this file and keep the banner
+  if [ "$mine" = 1 ] && ! sed 1d "$out" | jq -e '(keys - ["$schema", "permission"] == [] and ((.permission // {}) | keys - ["skill"] == [])) or keys - ["$schema", "permissions"] == []' > /dev/null 2>&1; then
+    warn "$out was edited outside openwork-sync, left alone"
+    continue
+  fi
+  if [ "$denies" = '[]' ]; then
     if [ "$mine" = 1 ]; then
       rm "$out"
       changes=$((changes + 1))
@@ -405,7 +456,20 @@ while IFS= read -r ws; do
     warn "$out was not written by openwork-sync, left alone"
     continue
   fi
-  new=$(printf '%s\n' "$ws_banner" && jq -S --argjson r "$rules" -n '{"$schema": "https://opencode.ai/config.json", permissions: $r}')
+  while IFS= read -r name; do
+    seen=0
+    while IFS=$'\t' read -r pat effect; do
+      [ -n "$pat" ] || continue
+      # shellcheck disable=SC2053 # $pat is a glob on purpose
+      if [ "$pat" = "$name" ]; then
+        seen=1
+      elif [ "$seen" = 1 ] && [ "$effect" != deny ] && [[ "$name" == $pat ]]; then
+        warn "$ws: the global skill pattern $pat comes after $name and overrides its deny"
+        break
+      fi
+    done <<< "$global_skill"
+  done < <(jq -r '.[]' <<< "$denies")
+  new=$(printf '%s\n' "$ws_banner" && jq -S --argjson d "$denies" -n '{"$schema": "https://opencode.ai/config.json", permission: {skill: ($d | map({(.): "deny"}) | add)}}')
   if [ "$new" != "$(cat "$out" 2> /dev/null || true)" ]; then
     mkdir -p "$ws/.opencode"
     (umask 077 && printf '%s\n' "$new" > "$out")
@@ -414,7 +478,7 @@ while IFS= read -r ws; do
 done <<< "$workspaces"
 
 skills=$(find "$skills_dir" -mindepth 2 -maxdepth 2 -name "$marker" | wc -l | tr -d ' ')
-servers=$(jq -r '.mcp.servers | length' <(sed 1d "$jsonc" 2> /dev/null) 2> /dev/null || echo 0)
+servers=$(jq -r '.mcp | length' <(sed 1d "$jsonc" 2> /dev/null) 2> /dev/null || echo 0)
 if [ "$changes" -eq 0 ]; then
   echo "OpenWork unchanged ($skills skills, $servers MCP servers)"
 else
