@@ -686,7 +686,7 @@ fi
 if $agents_on && command_exists rtk; then
   step rtk
   rtk_opencode=()
-  [ ! -d /Applications/OpenWork.app ] || rtk_opencode=(--opencode)
+  [ "${DOTFILES_OPENWORK_SYNC:-}" != true ] || [ ! -d /Applications/OpenWork.app ] || rtk_opencode=(--opencode)
   rtk_init() { rtk init -g --hook-only --auto-patch ${rtk_opencode[@]+"${rtk_opencode[@]}"} 2>&1 | { grep -v 'No RTK.md created' || true; }; }
   if ! capture rtk_init; then
     failed "rtk init failed — run it later: rtk init -g --hook-only"
@@ -890,10 +890,14 @@ fi
 # nor ~/.config/opencode/opencode.json, so bin/openwork-sync gives it the
 # enabled plugins' skills and ~/opencode.jsonc. After the
 # restore above, which installs the plugins; sysup reruns it after updates.
-if $agents_on && [ -d /Applications/OpenWork.app ]; then
+# Opt-in (DOTFILES_OPENWORK_SYNC): not everyone with the app wants it managed.
+if $agents_on && [ -d /Applications/OpenWork.app ] && [ "${DOTFILES_OPENWORK_SYNC:-}" != true ]; then
+  step OpenWork
+  ok "config not managed; to manage it: dotfiles-settings set agents.openwork_sync true"
+elif $agents_on && [ -d /Applications/OpenWork.app ]; then
   step OpenWork
   if ! capture "$DOTFILES_DIR/bin/openwork-sync"; then
-    failed "OpenWork not synced — run it later: openwork-sync"
+    failed "OpenWork sync failed (see the log) — run it later: openwork-sync"
   elif grep -q '^OpenWork unchanged' <<< "$out"; then
     ok "$(sed -n 's/^OpenWork unchanged (\(.*\))$/\1/p' <<< "$out")"
   else

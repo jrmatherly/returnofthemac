@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# Give OpenWork the skills and MCP servers of the plugins enabled in Claude Code and the user's portable MCP servers, and give it Claude Code's global rules, permission rules, plugin agents and commands, and two of its hooks. OpenWork's OpenCode engine never reads Claude plugins or `~/.config/opencode/opencode.json`, so this writes what it does read: skill folders in `~/.config/opencode/skills` and `~/opencode.jsonc`, which it finds by walking up from a workspace. In each OpenWork workspace whose `.opencode/` is git-ignored, it also denies the skills of plugins that project turns off. `setup/misc.sh` and `sysup` run it after a plugin update, since plugin folders move with each version.
+# Give OpenWork the skills and MCP servers of the plugins enabled in Claude Code and the user's portable MCP servers, and give it Claude Code's global rules, permission rules, plugin agents and commands, and two of its hooks. OpenWork's OpenCode engine never reads Claude plugins or `~/.config/opencode/opencode.json`, so this writes what it does read: skill folders in `~/.config/opencode/skills` and `~/opencode.jsonc`, which it finds by walking up from a workspace. In each OpenWork workspace whose `.opencode/` is git-ignored, it also denies the skills of plugins that project turns off. `setup/misc.sh` and `sysup` run it after a plugin update when `agents.openwork_sync` is on, since plugin folders move with each version.
 #
 # - Sync skills, MCP servers and instructions:
 #
@@ -353,8 +353,18 @@ synced_skills() {
     if [ -f "$src/SKILL.md" ] && [ -f "$skills_dir/$(basename "$src")/$marker" ]; then basename "$src"; fi
   done
 }
+# An OpenWork update moved this list once (server.json), so a failed read
+# fails the run instead of quietly finding no workspaces
+workspaces='' ws_failed=0
+# A missing file is silent: OpenWork writes it on first launch. The timeout
+# waits out OpenWork's own writes (rollback journal: a reader gets "locked").
+if [ -f "$workspace_db" ] && ! workspaces=$(sqlite3 -readonly -cmd '.timeout 3000' "$workspace_db" "SELECT r.value FROM openwork_workspace_configs w, json_each(w.config_json, '\$.authorizedRoots') r WHERE json_valid(w.config_json)" 2>&1); then
+  warn "could not read the workspace list in $workspace_db; OpenWork may have moved it: $workspaces"
+  workspaces=''
+  ws_failed=1
+fi
 while IFS= read -r ws; do
-  [ -d "$ws" ] || continue
+  [ -n "$ws" ] && [ -d "$ws" ] || continue
   out="$ws/.opencode/opencode.jsonc"
   # an unreadable file would read as "nothing off" and lift the denies
   bad=''
@@ -401,7 +411,7 @@ while IFS= read -r ws; do
     (umask 077 && printf '%s\n' "$new" > "$out")
     changes=$((changes + 1))
   fi
-done < <([ ! -f "$workspace_db" ] || sqlite3 -readonly "$workspace_db" "SELECT r.value FROM openwork_workspace_configs w, json_each(w.config_json, '\$.authorizedRoots') r WHERE json_valid(w.config_json)" 2> /dev/null || true)
+done <<< "$workspaces"
 
 skills=$(find "$skills_dir" -mindepth 2 -maxdepth 2 -name "$marker" | wc -l | tr -d ' ')
 servers=$(jq -r '.mcp.servers | length' <(sed 1d "$jsonc" 2> /dev/null) 2> /dev/null || echo 0)
@@ -410,3 +420,4 @@ if [ "$changes" -eq 0 ]; then
 else
   echo "OpenWork updated ($skills skills, $servers MCP servers)"
 fi
+exit "$ws_failed"

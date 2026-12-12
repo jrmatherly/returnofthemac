@@ -895,8 +895,10 @@ if command -v claude > /dev/null; then
     # Right after the updates, which move every plugin's folder (setup/misc.sh)
     if ! module_off agents OpenWork && [ -d /Applications/OpenWork.app ]; then
       step OpenWork
-      if ! capture openwork-sync; then
-        status fail OpenWork "not synced; run: openwork-sync"
+      if [ "${DOTFILES_OPENWORK_SYNC:-}" != true ]; then
+        status ok OpenWork "config not managed; to manage it: dotfiles-settings set agents.openwork_sync true"
+      elif ! capture openwork-sync; then
+        status fail OpenWork "sync failed (see the log); run: openwork-sync"
         show
       elif grep -q '^OpenWork unchanged' <<< "$out"; then
         status ok OpenWork "$(sed -n 's/^OpenWork unchanged (\(.*\))$/\1/p' <<< "$out")"

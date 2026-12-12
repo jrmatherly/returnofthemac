@@ -1151,6 +1151,18 @@ default = ""
 access = "rw"
 
 [[setting]]
+id = "agents.openwork_sync"
+section = "Agents"
+label = "Manage OpenWork's config"
+help = "Lets setup and sysup run openwork-sync, which gives OpenWork Claude Code's plugin skills, MCP servers, rules and permissions. Off leaves what it wrote in place."
+kind = "env"
+key = "DOTFILES_OPENWORK_SYNC"
+type = "bool"
+true_value = "true"
+default = ""
+access = "rw"
+
+[[setting]]
 id = "hindsight.enabled"
 section = "Agents"
 label = "Hindsight memory"

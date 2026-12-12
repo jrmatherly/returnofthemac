@@ -255,6 +255,11 @@ echo '{"enabledPlugins": {"jstack@jrmatherly-skills": false}}' > "$ws/w1/.claude
 rm "$ws/w1/.gitignore"
 sync > /dev/null
 [ ! -e "$w1" ] || fail "a skill list was left in a .opencode/ git no longer ignores"
+# a workspace list OpenWork moved again fails the run, loudly
+rm "$tmp/runtime.sqlite"
+sqlite3 "$tmp/runtime.sqlite" "CREATE TABLE renamed (x TEXT);"
+! sync > /dev/null || fail "an unreadable workspace list did not fail the run"
+grep -qF "could not read the workspace list" "$tmp/err" || fail "an unreadable workspace list was not reported"
 rm "$tmp/runtime.sqlite"
 
 [ "$(sync)" = "OpenWork unchanged (2 skills, 7 MCP servers)" ] || fail "a second run was not idempotent"

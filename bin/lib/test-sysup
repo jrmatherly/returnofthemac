@@ -28,6 +28,7 @@ PATH=$(tr ':' '\n' <<< "$PATH" | grep -v '/mise/shims$' | paste -sd: -)
 export HOME="$tmp/home" DOTFILES="$tmp/dotfiles" CLAUDE_CONFIG_DIR="$tmp/claude" STATE="$tmp/state" HOMEBREW_PREFIX="$tmp/nobrew"
 # A caller's own token would reach the mise stub and fail the no-token assertion
 unset DOTFILES_MAC_PASSWORD_OP MISE_GITHUB_TOKEN MISE_DATA_DIR
+export DOTFILES_OPENWORK_SYNC=true
 mkdir -p "$HOME/.config/mise" "$DOTFILES/agents" "$CLAUDE_CONFIG_DIR/plugins" "$STATE" "$tmp/bin"
 printf 'skill one src claude-code\nskill two src claude-code\n' > "$DOTFILES/agents/claude-skills.txt"
 git -C "$DOTFILES" init -q
@@ -489,6 +490,10 @@ check_true "rust in mise: prune never ran" test -e "$STATE/prune"
 check_true "Rust: output sysup cannot read is quoted in the notice" has '^● Rust +unrecognized output: stable-aarch64-apple-darwin installed - rustc 1\.99\.1 \(58cf8f9c3 2026-10-13\); see the log$'
 rm -f "$STATE/rust-odd"
 rm -rf "$DOTFILES/logs" "$STATE/macos"
+if [ -d /Applications/OpenWork.app ]; then
+  screen=$(DOTFILES_OPENWORK_SYNC='' "$script" < /dev/null 2>&1) || true
+  check_true "OpenWork: not synced unless DOTFILES_OPENWORK_SYNC=true" has '^✔ OpenWork +config not managed; to manage it: dotfiles-settings set agents.openwork_sync true$'
+fi
 screen=$(DOTFILES_MAC_PASSWORD_OP=op://vault/item/password "$script" < /dev/null 2>&1) || true
 check_true "macOS: the 1Password fingerprint is announced" has '^› macOS +1Password: approve reading the Mac password for macOS 27\.2-26B123$'
 check_true "macOS: with the stored password the install stays in the log" lacks '^Downloaded:'
