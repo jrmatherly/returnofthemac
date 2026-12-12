@@ -34,9 +34,9 @@ cat > "$home/.claude/settings.json" << 'EOF'
 {"enabledPlugins": {"missing@nowhere": true, "jstack@jrmatherly-skills": true, "dup@market": true, "off@market": false, "security-guidance@claude-plugins-official": true},
 "hooks": {"UserPromptSubmit": [{"hooks": [{"type": "command", "command": "codegraph prompt-hook"}]}]},
 "permissions": {
-  "allow": ["Bash(curl *)", "Bash(git status:*)", "mcp__plugin_chrome-devtools-mcp_chrome-devtools__take_snapshot", "mcp__srv__x", "Skill(remember:*)", "Skill(j-mode)", "Skill(j-*)", "WebSearch"],
+  "allow": ["Bash(curl *)", "Bash(git status:*)", "mcp__plugin_chrome-devtools-mcp_chrome-devtools__take_snapshot", "Skill(remember:*)", "Skill(j-*)", "WebSearch"],
   "ask": ["Bash(curl *)", "mcp__rea__capture_*"],
-  "deny": ["Bash(npm i -g *)", "Read(~/.ssh/**)", "Read(**/.env)", "Read(!.env.example)", "mcp__srv", "WebFetch(domain:x.example)"]
+  "deny": ["Bash(npm i -g *)", "Read(~/.ssh/**)", "Read(**/.env)", "Read(!.env.example)", "mcp__srv__x", "mcp__srv", "WebFetch(domain:x.example)"]
 }}
 EOF
 # Claude Desktop's synced skills: one only it has, one the user also has
@@ -152,16 +152,16 @@ jq -e --arg i "$home/.claude/rules/global.md" '.instructions[0] == $i' <<< "$jso
 expected=$(jq -c -n --arg h "$home" '{
   bash: {"git status*": "allow", "curl *": "ask", "npm i -g *": "deny"},
   "chrome-devtools_take_snapshot": {"*": "allow"},
-  "srv_x": {"*": "allow"},
-  skill: {"remember*": "allow", "j-mode": "allow", "j-*": "allow", morning: "deny"},
+  skill: {"remember*": "allow", "j-*": "allow", morning: "deny"},
   "rea_capture_*": {"*": "ask"},
   read: {($h + "/.ssh/**"): "deny", "**/.env": "deny", "**/.env.example": "allow"},
+  "srv_x": {"*": "deny"},
   "srv_*": {"*": "deny"}}')
 [ "$(jq -c .permission <<< "$json")" = "$expected" ] || fail "permission is not Claude Code's rules as an ordered OpenCode 1.x map: $(jq -c .permission <<< "$json")"
 jq -e '[.. | objects | has("permissions") or has("agents") or has("commands") or has("plugins") or has("servers")] | any | not' <<< "$json" > /dev/null \
   || fail "opencode.jsonc has an OpenCode 2.x key name, which OpenWork's 1.x engine rejects"
-grep -qF "openwork-sync: permission key srv_* comes after srv_x and overrides it in OpenWork's v1 engine" "$tmp/err" \
-  || fail "a wildcard permission key after a key it matches was not reported"
+# srv_* comes after srv_x and matches it, but both deny, so v1 reads them the same
+! grep -q "permission key" "$tmp/err" || fail "a wildcard permission key with the same effect as the key it follows was reported"
 own="$home/.config/openwork-sync"
 jq -e --arg h "$home/.hindsight/coding-agents" --arg r "$own/rtk" --arg c "$own/claude-hooks" '.plugin == [$h, $r, $c]' <<< "$json" > /dev/null || fail "the Hindsight, rtk and Claude hooks plugins are not listed"
 cmp -s "$own/claude-hooks/server.js" "$repo/agents/openwork-claude-hooks.js" || fail "the Claude hooks plugin is not the repo's adapter"
@@ -234,8 +234,7 @@ w1="$ws/w1/.opencode/opencode.jsonc"
   || fail "w1's .opencode/opencode.jsonc is missing or has no banner"
 jq -e '. == {"$schema": "https://opencode.ai/config.json", permission: {skill: {"j-mode": "deny"}}}' <(sed 1d "$w1") > /dev/null \
   || fail "w1 does not deny exactly j-mode (how is shipped by an enabled plugin, reflect is the user's): $(sed 1d "$w1")"
-grep -qF "openwork-sync: $ws/w1: the global skill pattern j-* comes after j-mode and overrides its deny" "$tmp/err" \
-  || fail "a workspace deny a later global skill pattern overrides was not reported"
+! grep -q "overrides its deny" "$tmp/err" || fail "a workspace deny no global skill pattern overrides was reported"
 [ ! -e "$ws/w5/.opencode/opencode.jsonc" ] || fail "a remote workspace got a skill list"
 [ ! -e "$ws/w2/.opencode/opencode.jsonc" ] || fail "a skill list was written into a .opencode/ git does not ignore"
 grep -qF "openwork-sync: $ws/w2/.opencode is not git-ignored, skipped its skill list" "$tmp/err" || fail "a workspace whose .opencode/ is not git-ignored was not reported"
@@ -243,6 +242,25 @@ grep -qF "openwork-sync: $ws/w2/.opencode is not git-ignored, skipped its skill 
 [ "$(cat "$ws/w4/.opencode/opencode.jsonc")" = '{"permissions": []}' ] || fail "a foreign .opencode/opencode.jsonc was overwritten"
 grep -qF "$ws/w4/.opencode/opencode.jsonc was not written by openwork-sync, left alone" "$tmp/err" || fail "a foreign .opencode/opencode.jsonc was not reported"
 [ "$(sync)" = "OpenWork unchanged (2 skills, 7 MCP servers)" ] || fail "a second workspace sync was not idempotent"
+# Two rule orders OpenWork's v1 engine reads differently, which no key order
+# fixes: the files are still written and the run fails after its summary
+cp "$home/.claude/settings.json" "$tmp/settings.keep"
+jq '.permissions.deny -= ["mcp__srv__x"] | .permissions.allow += ["mcp__srv__x"]' "$tmp/settings.keep" > "$home/.claude/settings.json"
+if out=$(sync); then fail "a wildcard permission key that overrides an earlier key's effect did not fail the run"; fi
+[[ "$out" == "OpenWork updated ("* ]] || fail "a run failing on a v1 override printed no summary: $out"
+grep -qF "openwork-sync: permission key srv_* comes after srv_x and overrides it in OpenWork's v1 engine" "$tmp/err" \
+  || fail "a wildcard permission key after a key it overrides was not reported"
+jq -e '.permission.srv_x == {"*": "allow"}' <(sed 1d "$home/opencode.jsonc") > /dev/null || fail "opencode.jsonc was not written on a v1 override"
+jq '.permissions.allow = ["Skill(j-mode)"] + .permissions.allow' "$tmp/settings.keep" > "$home/.claude/settings.json"
+rm "$w1"
+if out=$(sync); then fail "a global skill pattern that overrides a workspace deny did not fail the run"; fi
+[[ "$out" == "OpenWork updated ("* ]] || fail "a run failing on a v1 override printed no summary: $out"
+grep -qF "openwork-sync: $ws/w1: the global skill pattern j-* comes after j-mode and overrides its deny" "$tmp/err" \
+  || fail "a workspace deny a later global skill pattern overrides was not reported"
+! grep -q "permission key" "$tmp/err" || fail "a permission key override was reported with no wildcard key overriding"
+[ -f "$w1" ] || fail "w1's skill list was not written on a v1 override"
+mv "$tmp/settings.keep" "$home/.claude/settings.json"
+sync > /dev/null || fail "the run still failed after the v1 overrides were gone"
 # OpenWork's panels write into the file and keep the banner: left alone, then
 # the shape of earlier versions is still ours and is rewritten
 cp "$w1" "$tmp/w1.keep"
