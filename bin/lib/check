@@ -51,16 +51,20 @@ zsh -n "${zsh_syntax_files[@]}"
 # Every step from here to the VS Code block is independent of the others, so
 # each runs as a job, one per core at most, and the run takes about as long as
 # its slowest step instead of the sum. A job's output is held and printed
-# after it ends, so two jobs never interleave.
+# after it ends, so two jobs never interleave. Each job writes its own exit
+# status: bash 3.2 can drop a finished job before `wait <pid>` asks for it
+# ("pid N is not a child of this shell"), which failed CI at random.
 logs=$(mktemp -d)
 trap 'rm -rf "${logs:?}"' EXIT
 max=$(sysctl -n hw.ncpu 2> /dev/null || echo 4)
-pids=()
 steps=()
 job() {
+  local n=${#steps[@]}
   while [ "$(jobs -rp | wc -l)" -ge "$max" ]; do sleep 0.1; done
-  "$@" > "$logs/${#pids[@]}" 2>&1 &
-  pids+=($!)
+  {
+    "$@" > "$logs/$n" 2>&1
+    echo $? > "$logs/$n.rc"
+  } &
   steps+=("$*")
 }
 # A self-check's stdout is its progress; only what it writes to stderr is kept
@@ -177,9 +181,10 @@ job quiet bash .claude/hooks/test-auditor-readonly.sh
 # Tree invariants CLAUDE.md promises (telemetry pairing, zsh ignored by prettier, bin/ headers, no pinned mise path)
 job quiet bash bin/lib/test-conventions
 
+wait
 failed=0
-for i in "${!pids[@]}"; do
-  if ! wait "${pids[$i]}"; then
+for i in "${!steps[@]}"; do
+  if [ "$(cat "$logs/$i.rc" 2> /dev/null)" != 0 ]; then
     failed=1
     echo "check: failed: ${steps[$i]#quiet }" >&2
   fi
