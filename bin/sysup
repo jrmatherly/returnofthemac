@@ -781,11 +781,12 @@ if command -v claude > /dev/null; then
     jstack_live="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/rules/jstack-models.md"
     jstack_tracked="$DOTFILES/tilde/.claude/rules/jstack-models.md"
     if [ -f "$jstack_live" ] && [ -f "$jstack_tracked" ]; then
-      jstack_extra=$(comm -23 <(sed -n 's/^\([^#][^:]*\):.*/\1/p' "$jstack_live" | sort -u) \
-        <(sed -n 's/^\([^#][^:]*\):.*/\1/p' "$jstack_tracked" | sort -u))
+      # A role is the text before the first colon, trimmed; # lines are comments
+      jstack_roles() { sed -n 's/^[[:space:]]*\([^#[:space:]][^:]*\):.*/\1/p' "$1" | sed 's/[[:space:]]*$//' | sort -u; }
+      jstack_extra=$(comm -23 <(jstack_roles "$jstack_live") <(jstack_roles "$jstack_tracked"))
       if [ -n "$jstack_extra" ]; then
         step "jstack roles"
-        status notice "jstack roles" "the live jstack-models.md sets roles the repo's copy lacks: $(list <<< "$jstack_extra"); remove a retired one, or add a new one to tilde/.claude/rules/jstack-models.md"
+        status notice "jstack roles" "the live jstack-models.md sets roles the repo's copy lacks: $(sed 's/.*/"&"/' <<< "$jstack_extra" | list); remove a retired one, or add a new one to tilde/.claude/rules/jstack-models.md"
       fi
     fi
   fi

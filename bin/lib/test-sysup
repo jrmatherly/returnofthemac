@@ -558,12 +558,12 @@ rm -f "$STATE/config-pending"
 rm -rf "$DOTFILES/logs"
 mkdir -p "$DOTFILES/tilde/.claude/rules" "$CLAUDE_CONFIG_DIR/rules"
 printf '# a: comment\nbug-fix: opus medium\njudgment and prose: fable medium\n' > "$DOTFILES/tilde/.claude/rules/jstack-models.md"
-printf '# a: comment\nbug-fix: sonnet high\njudgment and prose: fable medium\n' > "$CLAUDE_CONFIG_DIR/rules/jstack-models.md"
+printf '# a: comment\n  # b: indented comment\nbug-fix : sonnet high\njudgment and prose: fable medium\n' > "$CLAUDE_CONFIG_DIR/rules/jstack-models.md"
 run
-check_true "jstack roles: a changed model or effort is no notice" lacks 'jstack roles'
-printf 'old role: opus medium\nbug-fix: opus medium\n' >> "$CLAUDE_CONFIG_DIR/rules/jstack-models.md"
+check_true "jstack roles: a changed model or effort, or a comment with a colon, is no notice" lacks 'jstack roles'
+printf 'feature, refactoring: opus medium\nbug-fix: opus medium\n' >> "$CLAUDE_CONFIG_DIR/rules/jstack-models.md"
 run
-check_true "jstack roles: a role the repo's copy lacks is one notice naming it" has "^● jstack roles +the live jstack-models\.md sets roles the repo's copy lacks: old role;"
+check_true "jstack roles: a role the repo's copy lacks is one notice naming it" has "^● jstack roles +the live jstack-models\.md sets roles the repo's copy lacks: \"feature, refactoring\";"
 rm -rf "$DOTFILES/tilde" "$CLAUDE_CONFIG_DIR/rules"
 
 # An installed copy: mise's checkout is this repo
