@@ -775,6 +775,19 @@ if command -v claude > /dev/null; then
       status fail "agent skills" "run: claude-config restore skills --update"
       show
     fi
+    # An installed copy seeds the live jstack-models.md once, as a copy
+    # (config.rotm-installed.toml), so a role a jstack sync drops from the
+    # tracked file stays live, read by nothing. A clone links the file
+    jstack_live="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/rules/jstack-models.md"
+    jstack_tracked="$DOTFILES/tilde/.claude/rules/jstack-models.md"
+    if [ -f "$jstack_live" ] && [ -f "$jstack_tracked" ]; then
+      jstack_extra=$(comm -23 <(sed -n 's/^\([^#][^:]*\):.*/\1/p' "$jstack_live" | sort -u) \
+        <(sed -n 's/^\([^#][^:]*\):.*/\1/p' "$jstack_tracked" | sort -u))
+      if [ -n "$jstack_extra" ]; then
+        step "jstack roles"
+        status notice "jstack roles" "the live jstack-models.md sets roles the repo's copy lacks: $(list <<< "$jstack_extra"); remove a retired one, or add a new one to tilde/.claude/rules/jstack-models.md"
+      fi
+    fi
   fi
   # REA ships its own skill, paired with the installed server; a `setup --skill`
   # run after the mise upgrade above rewrites both copies when they differ

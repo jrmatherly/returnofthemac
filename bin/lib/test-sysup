@@ -553,6 +553,19 @@ check_true "pending config: save would erase it, so it doesn't run" no_save
 check_true "pending config: sysup still merges nothing" lacks_settings_restore
 rm -f "$STATE/config-pending"
 
+# jstack-models.md: an installed copy's live file is a copy, so a role the
+# tracked file dropped stays in it; model or effort changes are the owner's
+rm -rf "$DOTFILES/logs"
+mkdir -p "$DOTFILES/tilde/.claude/rules" "$CLAUDE_CONFIG_DIR/rules"
+printf '# a: comment\nbug-fix: opus medium\njudgment and prose: fable medium\n' > "$DOTFILES/tilde/.claude/rules/jstack-models.md"
+printf '# a: comment\nbug-fix: sonnet high\njudgment and prose: fable medium\n' > "$CLAUDE_CONFIG_DIR/rules/jstack-models.md"
+run
+check_true "jstack roles: a changed model or effort is no notice" lacks 'jstack roles'
+printf 'old role: opus medium\nbug-fix: opus medium\n' >> "$CLAUDE_CONFIG_DIR/rules/jstack-models.md"
+run
+check_true "jstack roles: a role the repo's copy lacks is one notice naming it" has "^● jstack roles +the live jstack-models\.md sets roles the repo's copy lacks: old role;"
+rm -rf "$DOTFILES/tilde" "$CLAUDE_CONFIG_DIR/rules"
+
 # An installed copy: mise's checkout is this repo
 rm -rf "$DOTFILES/logs" "$STATE/claude-config.log"
 export MISE_DATA_DIR="$tmp/data"
