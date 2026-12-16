@@ -31,7 +31,7 @@ def mise_status():
         (Path(tmp) / "conf.d").mkdir()
         shutil.copy(FRAGMENT, Path(tmp) / "conf.d" / FRAGMENT.name)
         r = subprocess.run(["mise", "bootstrap", "macos", "defaults", "status", "--json"], cwd=tmp,
-                           env={**os.environ, "MISE_CONFIG_DIR": tmp}, capture_output=True, text=True)
+                           env={**os.environ, "MISE_CONFIG_DIR": tmp, "MISE_STATE_DIR": f"{tmp}/state"}, capture_output=True, text=True)
     assert r.returncode == 0, f"mise status exited {r.returncode}: {r.stderr}"
     assert "WARN" not in r.stderr, f"mise warned on the fragment: {r.stderr}"
     return json.loads(r.stdout).get("macos_defaults", {}).get("entries", [])

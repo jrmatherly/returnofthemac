@@ -27,6 +27,8 @@ tmp=$(cd "$(mktemp -d)" && pwd -P)
 trap 'rm -rf "$tmp"' EXIT
 cfg="$tmp/cfg"
 export MISE_CONFIG_DIR="$cfg"
+# rotm-modules runs `mise trust`, which would record the temp files in the real state (tracked-configs)
+export MISE_STATE_DIR="$tmp/state-top"
 unset MISE_ENV MISE_IGNORED_CONFIG_PATHS
 reset() {
   rm -rf "$cfg"
