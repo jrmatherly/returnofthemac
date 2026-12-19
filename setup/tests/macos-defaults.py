@@ -53,7 +53,8 @@ def check_live_types(macos, entries):
         live = subprocess.run(["defaults", *host, "read-type", e["domain"], e["key"]],
                               capture_output=True, text=True, check=True).stdout.split()[-1]
         want = type_name(declared[(e["domain"], e["key"], e["host"])])
-        assert live == want, f"{e['domain']} {e['key']}: declared {want}, live {live}"
+        # A size changed in System Settings (Dock tilesize) is written back as a float
+        assert live == want or (want, live) == ("integer", "float"), f"{e['domain']} {e['key']}: declared {want}, live {live}"
 
 
 def warn_drift(entries):
