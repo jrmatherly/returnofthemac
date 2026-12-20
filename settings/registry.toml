@@ -1175,6 +1175,29 @@ access = "rw"
 scope = "machine"
 
 [[setting]]
+id = "agents.prompts"
+section = "Agents"
+label = "Prompts plugin"
+help = "Lets setup install the prompts plugin, a library of saved prompts you fill into Claude Code with /p. Off leaves an installed plugin in place."
+kind = "env"
+key = "DOTFILES_PROMPTS"
+type = "bool"
+true_value = "true"
+default = ""
+access = "rw"
+
+[[setting]]
+id = "agents.prompts_repo"
+section = "Agents"
+label = "Prompts repository"
+help = "The git repository (an https URL) the prompts plugin reads your prompts from. When set, setup writes it into the plugin and it wins over /plugin configure."
+kind = "env"
+key = "DOTFILES_PROMPTS_REPO"
+type = "string"
+default = ""
+access = "rw"
+
+[[setting]]
 id = "hindsight.enabled"
 section = "Agents"
 label = "Hindsight memory"

@@ -98,7 +98,7 @@ In a clone, `$HOME` is links into the clone, so you change a config by editing t
 | [Make it yours](docs/forking.md) | What points at the owner and how to change it, from your own settings on an installed copy or in a fork |
 | [Setup scripts](setup/README.md) | What each setup step does, with a diagram of what it downloads and what needs `sudo` |
 | [Settings](settings/README.md) | `dotfiles-settings`: where a value comes from, the commands and exit codes |
-| [Agents](agents/README.md) | Claude Code, Amp and Codex config, with [`claude-config`](docs/claude-config.md), [`claude-catalog`](docs/claude-catalog.md), [jstack](docs/jstack.md) and [REA](docs/rea.md) |
+| [Agents](agents/README.md) | Claude Code, Amp and Codex config, with [`claude-config`](docs/claude-config.md), [`claude-catalog`](docs/claude-catalog.md), [jstack](docs/jstack.md), [prompts](docs/prompts.md) and [REA](docs/rea.md) |
 | [Home directory](tilde/README.md) | How `tilde/` is linked into `$HOME` |
 | [macOS settings](docs/macos%20settings.md), [tips & tricks](docs/macos%20tips%20%26%20tricks.md) | A System Settings checklist that marks what `set-defaults` already applies, and macOS tips |
 | [Privacy](docs/privacy.md) | Online privacy steps and the telemetry opt-outs |

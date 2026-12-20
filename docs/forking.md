@@ -49,4 +49,4 @@ These are edits to tracked files. The values are hard-coded to me, so change the
 | [`tilde/.ssh/config`](../tilde/.ssh/config) | `github.com` uses `~/.ssh/github_personal.pub` with `IdentitiesOnly yes` when that file exists, and every host uses the 1Password SSH agent when its socket exists. Without either, ssh uses its defaults. Export your GitHub key to that path, or change the path |
 | [`LICENSE`](../LICENSE) | Add your copyright line; keep the existing ones (MIT requires it) |
 
-[`docs/jstack.md`](jstack.md) and [`docs/gui/raycast.md`](gui/raycast.md) also link my own projects (`jrmatherly/skills`, `jrmatherly/claude-multipass`); they describe tools this setup installs, so keep them unless you drop those tools.
+[`docs/jstack.md`](jstack.md), [`docs/prompts.md`](prompts.md) and [`docs/gui/raycast.md`](gui/raycast.md) also link my own projects (`jrmatherly/skills`, `jrmatherly/claude-multipass`); they describe tools this setup installs, so keep them unless you drop those tools.

@@ -117,6 +117,10 @@ touchid = by_id["modules.touchid"]
 assert (touchid.kind, touchid.key, touchid.default) == ("module", "touchid", "on"), touchid
 loginshell = by_id["modules.loginshell"]
 assert (loginshell.kind, loginshell.key, loginshell.default) == ("module", "loginshell", "on"), loginshell
+prompts = by_id["agents.prompts"]
+assert (prompts.kind, prompts.key, prompts.type, prompts.default) == ("env", "DOTFILES_PROMPTS", "bool", ""), prompts
+prompts_repo = by_id["agents.prompts_repo"]
+assert (prompts_repo.kind, prompts_repo.key, prompts_repo.type, prompts_repo.default) == ("env", "DOTFILES_PROMPTS_REPO", "string", ""), prompts_repo
 bad(table(id="Bad Id"), "id must be dotted lowercase: 'Bad Id'")
 bad("not toml [", "registry.toml")           # the message names the file
 bad("", "no settings")

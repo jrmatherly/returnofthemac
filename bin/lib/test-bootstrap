@@ -35,7 +35,7 @@ grep -qF "\${HOMEBREW_PREFIX:-/opt/homebrew}" "$repo/setup.sh" \
 fix="$tmp/clone"
 export STATE="$tmp/state" HOMEBREW_PREFIX="$tmp/nobrew"
 # A caller's own values would reach the mise stub and fail the assertions on its log
-unset MISE_GITHUB_TOKEN MISE_DISABLE_TOOLS DOTFILES DOTFILES_DIR DOTFILES_SKIP_CODEGRAPH DOTFILES_OPENWORK_SYNC DOTFILES_OPENWORK_ORG_URL DOTFILES_SETUP_LOG DOTFILES_SETUP_VERBOSE STUB_MISE_VERSION DOTFILES_YES MISE_DATA_DIR ROTM_UPDATE ROTM_UPDATE_OUTPUT HINDSIGHT_CONFIG HINDSIGHT_DAEMON_ENV VSCODE_SETTINGS_ENV VSCODE_SETTINGS_DIR
+unset MISE_GITHUB_TOKEN MISE_DISABLE_TOOLS DOTFILES DOTFILES_DIR DOTFILES_SKIP_CODEGRAPH DOTFILES_OPENWORK_SYNC DOTFILES_OPENWORK_ORG_URL DOTFILES_PROMPTS DOTFILES_PROMPTS_REPO DOTFILES_SETUP_LOG DOTFILES_SETUP_VERBOSE STUB_MISE_VERSION DOTFILES_YES MISE_DATA_DIR ROTM_UPDATE ROTM_UPDATE_OUTPUT HINDSIGHT_CONFIG HINDSIGHT_DAEMON_ENV VSCODE_SETTINGS_ENV VSCODE_SETTINGS_DIR
 # as in CI: a caller's TERM colours the marks the checks match on a pty
 unset TERM
 mkdir -p "$fix/setup" "$fix/bin/lib" "$fix/tilde/.config/gh" "$fix/tilde/.config/mise" "$tmp/bin" "$tmp/other"
@@ -1283,6 +1283,65 @@ check_true "off a terminal: no running line and no escape codes" lacks $'…|\03
 fresh
 DOTFILES_SETUP_LOG=none ROTM_CHANGES_FILE="$STATE/absent" misc
 check_true "a log or changes file that does not exist is not created" eval '[ ! -e "$HOME/none" ] && [ ! -e "$STATE/absent" ]'
+
+# The prompts step reads `plugin list` and `plugin configure --json`, and pipes the repo into configure
+real_jq=$(command -v jq)
+prompts_fresh() {
+  fresh
+  ln -sf "$real_jq" "$tmp/mbin/jq"
+  mstub "$tmp/mbin/claude" 'case "$*" in
+  "mcp get"*) exit 1 ;;
+  "plugin list --json") cat "$STATE/plugin-list.json" 2> /dev/null || echo "[]" ;;
+  "plugin configure prompts@jrmatherly-skills --json") cat "$STATE/plugin-config.json" ;;
+  *--values-stdin*) cat > "$STATE/claude-stdin" ;;
+  "plugin install "*) [ ! -e "$STATE/install-fails" ] ;;
+esac'
+  cp "$tmp/mbin/claude" "$HOME/.local/bin/claude"
+}
+prompts_installed() {
+  echo '[{"id":"prompts@jrmatherly-skills","scope":"user","enabled":true}]' > "$STATE/plugin-list.json"
+  printf '{"inputs":{"repo":"%s"}}' "$1" > "$STATE/plugin-config.json"
+}
+p_repo=https://example.test/p.git
+prompts_fresh
+misc
+check_true "prompts off: the step says how to turn it on" eval 'has "Prompts plugin" && has "not installed; to install: rotm settings set agents.prompts true"'
+check_true "prompts off: nothing installed" eval '! ran "plugin install"'
+prompts_fresh
+prompts_installed https://tok@stored.test/p.git
+misc
+check_true "prompts off, installed: left alone and said so" eval '! ran "plugin install" && ! ran values-stdin && has "installed; setup leaves it while agents.prompts is off"'
+prompts_fresh
+mstub "$tmp/mbin/claude" '[ "$1 $2" != "mcp get" ] || exit 1; [ "$*" != "plugin list --json" ] || echo "not json"'
+cp "$tmp/mbin/claude" "$HOME/.local/bin/claude"
+DOTFILES_PROMPTS=true DOTFILES_PROMPTS_REPO=$p_repo misc
+check_true "prompts, unreadable plugin list: skipped with a notice, nothing installed" eval '! ran "plugin install" && has "couldn.t read claude plugin list"'
+prompts_fresh
+DOTFILES_PROMPTS=true DOTFILES_PROMPTS_REPO=$p_repo misc
+check_true "prompts on: the marketplace is refreshed, then the plugin installed with the repo" eval '
+  u=$(grep -nF "plugin marketplace update jrmatherly-skills" "$STATE/misc.log" | cut -d: -f1)
+  i=$(grep -nF "plugin install --scope user --config repo=$p_repo prompts@jrmatherly-skills" "$STATE/misc.log" | cut -d: -f1)
+  [ -n "$u" ] && [ -n "$i" ] && [ "$u" -lt "$i" ]'
+prompts_fresh
+prompts_installed https://old.test/p.git
+DOTFILES_PROMPTS=true DOTFILES_PROMPTS_REPO=$p_repo misc
+check_true "prompts on, another repo stored: configure gets the new one" eval 'ran "plugin configure prompts@jrmatherly-skills --values-stdin" && [ "$(cat "$STATE/claude-stdin")" = "{\"repo\":\"$p_repo\"}" ]'
+prompts_fresh
+prompts_installed "$p_repo"
+DOTFILES_PROMPTS=true DOTFILES_PROMPTS_REPO=$p_repo misc
+check_true "prompts on, same repo: no install, no configure" eval '! ran "plugin install" && ! ran values-stdin && has "prompts plugin unchanged"'
+prompts_fresh
+prompts_installed https://stored.test/p.git
+DOTFILES_PROMPTS=true misc
+check_true "prompts on, no repo set: the stored one is named and kept" eval '! ran values-stdin && has "https://stored.test/p.git"'
+prompts_fresh
+prompts_installed https://tok@stored.test/p.git
+DOTFILES_PROMPTS=true misc
+check_true "prompts on, no repo set: a user@ part is not printed" eval 'has "https://stored.test/p.git" && lacks tok@'
+prompts_fresh
+: > "$STATE/install-fails"
+DOTFILES_PROMPTS=true DOTFILES_PROMPTS_REPO=$p_repo misc
+check_true "prompts install fails: a warning with the command, and misc.sh exits 0" eval '[ "$rc" -eq 0 ] && has "— run it later: claude plugin install prompts@jrmatherly-skills"'
 for helper in vscode-settings hindsight-memory install-snippetslab-skill openwork-sync claude-catalog; do mstub "$mfix/bin/$helper"; done
 printf '#!/bin/bash\n%s\necho "$PATH" > "$STATE/hindsight-path"\n' "$logging" > "$mfix/bin/hindsight-memory"
 mstub "$mfix/setup/menubar-open.sh"

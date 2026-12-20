@@ -865,6 +865,45 @@ if [ -x "$claude_bin" ] && module_on claude 'Claude Code config'; then
   else
     ok "nothing to restore"
   fi
+  # Opt-in (DOTFILES_PROMPTS): each person points it at their own prompts, so
+  # agents/claude-plugins.txt leaves it out. Setup never uninstalls it.
+  step 'Prompts plugin'
+  prompts_id=prompts@jrmatherly-skills
+  prompts_repo=${DOTFILES_PROMPTS_REPO:-}
+  prompts_installed=$("$claude_bin" plugin list --json 2> /dev/null < /dev/null | jq -r --arg id "$prompts_id" 'any(.[]; .id == $id and .scope == "user")' 2> /dev/null || true)
+  # configure reads the values on stdin, which capture closes
+  prompts_configure() { jq -nc --arg repo "$prompts_repo" '{repo:$repo}' | "$claude_bin" plugin configure "$prompts_id" --values-stdin; }
+  if [ -z "$prompts_installed" ]; then
+    notice "skipped: couldn't read claude plugin list --json"
+  elif [ "${DOTFILES_PROMPTS:-}" != true ]; then
+    if [ "$prompts_installed" = true ]; then
+      ok "installed; setup leaves it while agents.prompts is off"
+    else
+      ok "not installed; to install: rotm settings set agents.prompts true"
+    fi
+  elif [ "$prompts_installed" != true ]; then
+    # The marketplace copy on this Mac may predate the plugin, as in claude-config restore
+    capture "$claude_bin" plugin marketplace update jrmatherly-skills || true
+    if capture "$claude_bin" plugin install --scope user ${prompts_repo:+--config "repo=$prompts_repo"} "$prompts_id"; then
+      changed "installed (${prompts_repo:-no repo configured; set agents.prompts_repo or /plugin configure})"
+      record_change plugin "$prompts_id" "installed"
+    else
+      failed "Prompts plugin didn't install (see the log) — run it later: claude plugin install $prompts_id"
+    fi
+  else
+    prompts_stored=$("$claude_bin" plugin configure "$prompts_id" --json 2> /dev/null < /dev/null | jq -r '.inputs.repo // empty' 2> /dev/null || true)
+    if [ -z "$prompts_repo" ]; then
+      # A user@ part can hold a token, and the line lands in the setup log
+      ok "$(sed -E 's#//[^/@]*@#//#' <<< "${prompts_stored:-no repo configured; set agents.prompts_repo or /plugin configure}")"
+    elif [ "$prompts_stored" = "$prompts_repo" ]; then
+      ok "prompts plugin unchanged ($prompts_repo)"
+    elif capture prompts_configure; then
+      changed "repo set to $prompts_repo"
+      record_change plugin "$prompts_id" "repo set to $prompts_repo"
+    else
+      failed "Prompts repo not set (see the log) — run it later: /plugin configure $prompts_id"
+    fi
+  fi
   step catalog
   catalog_rc=0
   PATH="$(dirname "$claude_bin"):$PATH" capture "$DOTFILES_DIR/bin/claude-catalog" || catalog_rc=$?
