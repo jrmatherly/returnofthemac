@@ -8,7 +8,7 @@
 
 **Tech Stack:** bash 3.2, jq, `claude` CLI 2.1.352, the dotfiles settings registry (Python), Markdown.
 
-**Spec:** `docs/superpowers/specs/2026-12-19-prompt-library.md` in `jrmatherly/skills` (`~/dev/skills`). Read its "Owner's decisions" in full first. That repo's plan, `docs/superpowers/plans/2026-12-19-prompts-plugin.md`, builds the plugin and must be merged to its `main` before Task 2 Step 5 here.
+**Spec:** `docs/superpowers/specs/completed/2026-12-19-prompt-library.md` in `jrmatherly/skills` (`~/dev/skills`). Read its "Owner's decisions" in full first. That repo's plan, `docs/superpowers/plans/completed/2026-12-19-prompts-plugin.md`, builds the plugin and must be merged to its `main` before Task 2 Step 5 here.
 
 ## Global Constraints
 
