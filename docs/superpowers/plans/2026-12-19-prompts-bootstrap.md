@@ -65,13 +65,13 @@
 **Interfaces:**
 - Produces: `optin_plugins()` in `bin/claude-config`, one plugin id per line.
 
-- [ ] **Step 1: Write the failing checks** in `bin/lib/test-claude-config`, modeled on its settings-filter case (`:58-60`) and its retired-plugin case (`:266-271`):
+- [x] **Step 1: Write the failing checks** in `bin/lib/test-claude-config`, modeled on its settings-filter case (`:58-60`) and its retired-plugin case (`:266-271`):
   - `save drops pluginConfigs`: a settings fixture with `"pluginConfigs":{"prompts@jrmatherly-skills":{"options":{"repo":"https://example.test/p.git"}}}`. After `save`, the saved settings under `$CLAUDE_CONFIG_SAVE_DIR` have no `pluginConfigs`.
   - `save leaves opt-in plugins out`: `installed_plugins.json` lists `prompts@jrmatherly-skills` and `jstack@jrmatherly-skills`. After `save`, `$list` has no `prompts@` line and still has `plugin jstack@jrmatherly-skills`.
-- [ ] **Step 2: Run and see them fail.** Run: `LC_ALL=en_US.UTF-8 bin/lib/test-claude-config`. Expected: both new checks fail.
-- [ ] **Step 3: Implement** both changes, with one `#` line each on why (the saved files are public; the plugin is opt-in).
-- [ ] **Step 4: Run and see them pass.** Run: `LC_ALL=en_US.UTF-8 bin/lib/test-claude-config`.
-- [ ] **Step 5: Commit.** Run: `pnpm check`. Subject: `Keep opt-in plugins and plugin options out of saved Claude config`.
+- [x] **Step 2: Run and see them fail.** Run: `LC_ALL=en_US.UTF-8 bin/lib/test-claude-config`. Expected: both new checks fail.
+- [x] **Step 3: Implement** both changes, with one `#` line each on why (the saved files are public; the plugin is opt-in).
+- [x] **Step 4: Run and see them pass.** Run: `LC_ALL=en_US.UTF-8 bin/lib/test-claude-config`.
+- [x] **Step 5: Commit.** Run: `pnpm check`. Subject: `Keep opt-in plugins and plugin options out of saved Claude config`.
 
 ### Task 2: The settings and the setup step
 
@@ -85,7 +85,7 @@
 **Interfaces:**
 - Consumes: `$claude_bin`, `step`, `ok`, `failed`, `capture` as the block around `:843-867` uses them. `failed` records a warning and `misc.sh` still exits 0.
 
-- [ ] **Step 1: Write the failing checks:**
+- [x] **Step 1: Write the failing checks:**
   - `test_registry.py`: `by_id["agents.prompts"]` has `(kind, key, type, default) == ("env", "DOTFILES_PROMPTS", "bool", "")`, and `by_id["agents.prompts_repo"]` has `("env", "DOTFILES_PROMPTS_REPO", "string", "")`.
   - `test-bootstrap`:
     - **Stub setup** for the prompts cases. `fresh()` stubs `jq` as a no-op (`:1047`), so link the real one: `ln -sf "$(command -v jq)" "$tmp/mbin/jq"`. Extend the `claude` stub so that:
@@ -98,17 +98,17 @@
     - **on, installed, same repo:** no install and no configure, and the log has `prompts plugin unchanged`.
     - **on, repo empty, a repo stored:** no configure, and the log names the stored repo.
     - **on, install fails:** a warning line ending `— run it later: claude plugin install prompts@jrmatherly-skills`, and `misc.sh` exits 0.
-- [ ] **Step 2: Run and see them fail.** Run: `uv run --project settings pytest settings/tests/test_registry.py -q` and `LC_ALL=en_US.UTF-8 bin/lib/test-bootstrap`.
-- [ ] **Step 3: Implement.**
+- [x] **Step 2: Run and see them fail.** Run: `uv run --project settings pytest settings/tests/test_registry.py -q` and `LC_ALL=en_US.UTF-8 bin/lib/test-bootstrap`.
+- [x] **Step 3: Implement.**
   - The two registry rows. Their help text says what the plugin does, that off leaves an installed plugin in place, and that a set repo wins over `/plugin configure`.
   - The step, in the shape of the OpenWork block (`:889-907`). Configuring a changed repo reads stdin, which `capture` closes, so wrap the pipe in a function and capture the function:
 
     ```bash
     prompts_configure() { jq -nc --arg repo "$DOTFILES_PROMPTS_REPO" '{repo:$repo}' | "$claude_bin" plugin configure prompts@jrmatherly-skills --values-stdin; }
     ```
-- [ ] **Step 4: Run and see them pass.** Same commands as Step 2.
+- [x] **Step 4: Run and see them pass.** Same commands as Step 2.
 - [ ] **Step 5: Run it for real on this Mac,** after the skills plan has merged and the owner has set Task 4 Step 2's values: `DOTFILES_YES=1 setup/misc.sh` from the clone, on the owner's word. Expected: `claude plugin list | grep prompts` shows it enabled, and `claude plugin configure prompts@jrmatherly-skills --json | jq -r .inputs.repo` prints the owner's URL.
-- [ ] **Step 6: Commit.** Run: `pnpm check`. Subject: `Install the prompts plugin when its opt-in setting is on`.
+- [x] **Step 6: Commit.** Run: `pnpm check`. Subject: `Install the prompts plugin when its opt-in setting is on`.
 
 ### Task 3: Documentation
 
@@ -122,7 +122,7 @@
   - `setup/README.md` (a bullet beside OpenWork, `:164`)
   - `docs/privacy.md` (beside `:26-30`): the plugin clones the configured repository with your git credentials; SnippetsLab is read only when a folder is named; prompt text goes to the model as your own words
 
-- [ ] **Step 1: Write `docs/prompts.md`,** modeled on `docs/jstack.md:1-12`, using the **technical-writing** skill (jstack):
+- [x] **Step 1: Write `docs/prompts.md`,** modeled on `docs/jstack.md:1-12`, using the **technical-writing** skill (jstack):
   - **What it is.** Link the plugin README in `jrmatherly/skills` for usage.
   - **Turn it on:** `rotm settings set agents.prompts true` and `rotm settings set agents.prompts_repo <https url>`, then `rotm update` (or **More ▸ Run Setup Again…** in the menu bar app).
   - **Change the repository:** set the setting and rerun setup. A set repo wins over `/plugin configure`. A changed setting reaches the plugin at setup or `rotm update`, not at `sysup`.
@@ -130,9 +130,9 @@
   - **Turn it off:** set the setting to off, then `claude plugin uninstall prompts@jrmatherly-skills` by hand. Setup never uninstalls. An uninstall leaves `pluginConfigs` and the plugin's data folder behind.
   - **Where things live:** the clone under `~/.claude/plugins/data/`, the scratchpad in the plugin's store.
   - **Private repositories:** HTTPS with the `~/.gitconfig.local` credential helper line from "Decided while writing this plan". SSH works too, but each background pull asks the 1Password agent.
-- [ ] **Step 2: Make the edits** listed under Files.
-- [ ] **Step 3: Check.** Run: `pnpm check`. Expected: pass.
-- [ ] **Step 4: Commit.** Subject: `Document the prompts plugin opt-in`.
+- [x] **Step 2: Make the edits** listed under Files.
+- [x] **Step 3: Check.** Run: `pnpm check`. Expected: pass.
+- [x] **Step 4: Commit.** Subject: `Document the prompts plugin opt-in`.
 
 ### Task 4: Turn it on for this Mac and promote (owner)
 
@@ -147,4 +147,7 @@
 
 ## Outcome
 
-(Filled in as tasks land.)
+- Task 1 landed as `57b5cab`. Tasks 2 and 3 landed together as `e791b8b`, because the setup rule wants `setup/README.md` in the same commit as the step, and that bullet links `docs/prompts.md`.
+- Review added two guards: an unreadable `claude plugin list --json` skips the step with a notice instead of reinstalling, and a stored repo URL prints without its `user@` part.
+- The plugin README says `claude plugin uninstall` deletes the plugin's data folder unless `--keep-data` is given, so `docs/prompts.md` says that rather than "left behind".
+- Open: Task 2 Step 5 and Task 4 wait for the owner's first commit to `jrmatherly/prompts` and the two settings. Whether the options land in `pluginConfigs` in `~/.claude/settings.json` on 2.1.352 is checked at Task 2 Step 5.
