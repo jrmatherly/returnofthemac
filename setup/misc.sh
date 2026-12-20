@@ -866,7 +866,8 @@ if [ -x "$claude_bin" ] && module_on claude 'Claude Code config'; then
     ok "nothing to restore"
   fi
   # Opt-in (DOTFILES_PROMPTS): each person points it at their own prompts, so
-  # agents/claude-plugins.txt leaves it out. Setup never uninstalls it.
+  # agents/claude-plugins.txt leaves it out (optin_plugins in bin/claude-config).
+  # Setup never uninstalls it.
   step 'Prompts plugin'
   prompts_id=prompts@jrmatherly-skills
   prompts_repo=${DOTFILES_PROMPTS_REPO:-}
