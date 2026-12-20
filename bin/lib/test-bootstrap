@@ -1339,6 +1339,9 @@ prompts_installed https://tok@stored.test/p.git
 DOTFILES_PROMPTS=true misc
 check_true "prompts on, no repo set: a user@ part is not printed" eval 'has "https://stored.test/p.git" && lacks tok@'
 prompts_fresh
+DOTFILES_PROMPTS=true DOTFILES_PROMPTS_REPO=https://tok@example.test/p.git misc
+check_true "prompts on, a user@ part in the setting: installed with it, never printed" eval 'ran "--config repo=https://tok@example.test/p.git" && has "installed \(https://example.test/p.git\)" && lacks tok@'
+prompts_fresh
 : > "$STATE/install-fails"
 DOTFILES_PROMPTS=true DOTFILES_PROMPTS_REPO=$p_repo misc
 check_true "prompts install fails: a warning with the command, and misc.sh exits 0" eval '[ "$rc" -eq 0 ] && has "— run it later: claude plugin install prompts@jrmatherly-skills"'

@@ -870,6 +870,9 @@ if [ -x "$claude_bin" ] && module_on claude 'Claude Code config'; then
   step 'Prompts plugin'
   prompts_id=prompts@jrmatherly-skills
   prompts_repo=${DOTFILES_PROMPTS_REPO:-}
+  # A user@ part can hold a token, and these lines land in the setup log
+  prompts_unauth() { sed -E 's#//[^/@]*@#//#' <<< "$1"; }
+  prompts_shown=$(prompts_unauth "$prompts_repo")
   prompts_installed=$("$claude_bin" plugin list --json 2> /dev/null < /dev/null | jq -r --arg id "$prompts_id" 'any(.[]; .id == $id and .scope == "user")' 2> /dev/null || true)
   # configure reads the values on stdin, which capture closes
   prompts_configure() { jq -nc --arg repo "$prompts_repo" '{repo:$repo}' | "$claude_bin" plugin configure "$prompts_id" --values-stdin; }
@@ -885,7 +888,7 @@ if [ -x "$claude_bin" ] && module_on claude 'Claude Code config'; then
     # The marketplace copy on this Mac may predate the plugin, as in claude-config restore
     capture "$claude_bin" plugin marketplace update jrmatherly-skills || true
     if capture "$claude_bin" plugin install --scope user ${prompts_repo:+--config "repo=$prompts_repo"} "$prompts_id"; then
-      changed "installed (${prompts_repo:-no repo configured; set agents.prompts_repo or /plugin configure})"
+      changed "installed (${prompts_shown:-no repo configured; set agents.prompts_repo or /plugin configure})"
       record_change plugin "$prompts_id" "installed"
     else
       failed "Prompts plugin didn't install (see the log) — run it later: claude plugin install $prompts_id"
@@ -893,13 +896,12 @@ if [ -x "$claude_bin" ] && module_on claude 'Claude Code config'; then
   else
     prompts_stored=$("$claude_bin" plugin configure "$prompts_id" --json 2> /dev/null < /dev/null | jq -r '.inputs.repo // empty' 2> /dev/null || true)
     if [ -z "$prompts_repo" ]; then
-      # A user@ part can hold a token, and the line lands in the setup log
-      ok "$(sed -E 's#//[^/@]*@#//#' <<< "${prompts_stored:-no repo configured; set agents.prompts_repo or /plugin configure}")"
+      ok "$(prompts_unauth "${prompts_stored:-no repo configured; set agents.prompts_repo or /plugin configure}")"
     elif [ "$prompts_stored" = "$prompts_repo" ]; then
-      ok "prompts plugin unchanged ($prompts_repo)"
+      ok "prompts plugin unchanged ($prompts_shown)"
     elif capture prompts_configure; then
-      changed "repo set to $prompts_repo"
-      record_change plugin "$prompts_id" "repo set to $prompts_repo"
+      changed "repo set to $prompts_shown"
+      record_change plugin "$prompts_id" "repo set to $prompts_shown"
     else
       failed "Prompts repo not set (see the log) — run it later: /plugin configure $prompts_id"
     fi

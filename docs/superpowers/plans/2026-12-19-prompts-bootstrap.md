@@ -107,7 +107,7 @@
     prompts_configure() { jq -nc --arg repo "$DOTFILES_PROMPTS_REPO" '{repo:$repo}' | "$claude_bin" plugin configure prompts@jrmatherly-skills --values-stdin; }
     ```
 - [x] **Step 4: Run and see them pass.** Same commands as Step 2.
-- [ ] **Step 5: Run it for real on this Mac,** after the skills plan has merged and the owner has set Task 4 Step 2's values: `DOTFILES_YES=1 setup/misc.sh` from the clone, on the owner's word. Expected: `claude plugin list | grep prompts` shows it enabled, and `claude plugin configure prompts@jrmatherly-skills --json | jq -r .inputs.repo` prints the owner's URL.
+- [ ] **Step 5: Run it for real on this Mac,** after the skills plan has merged and the owner has set Task 4 Step 2's values: `DOTFILES_YES=1 setup/misc.sh` from the clone, on the owner's word. Expected: `claude plugin list | grep prompts` shows it enabled, and `claude plugin configure prompts@jrmatherly-skills --json | jq -r .inputs.repo` prints the owner's URL. Then run it a second time: the step must print `prompts plugin unchanged`, which proves `.inputs.repo` holds the stored repo.
 - [x] **Step 6: Commit.** Run: `pnpm check`. Subject: `Install the prompts plugin when its opt-in setting is on`.
 
 ### Task 3: Documentation

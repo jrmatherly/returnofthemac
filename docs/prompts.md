@@ -8,14 +8,14 @@ This page covers what setup does with it. Setup installs it only when you turn i
 
 1. Run `rotm settings set agents.prompts true`.
 2. Run `rotm settings set agents.prompts_repo <https url>` with your prompt repository.
-3. Run `rotm update`, or click **More ▸ Run Setup Again…** in the menu bar app.
+3. Run `rotm update` (in a clone, `./setup.sh`), or click **More ▸ Run Setup Again…** in the menu bar app.
 4. Start a new Claude Code session, then run `/p status`.
 
 Setup refreshes the `jrmatherly-skills` marketplace, then installs `prompts@jrmatherly-skills` with your repository as its `repo` option. With `agents.prompts_repo` empty, the plugin has only the scratchpad until you set a repository.
 
 ## Change the repository
 
-Set `agents.prompts_repo` again and rerun setup. A repository set here wins over one set with `/plugin configure`. The new value reaches the plugin at setup or `rotm update`, not at `sysup`.
+Set `agents.prompts_repo` again and rerun setup. A repository set here wins over one set with `/plugin configure`. The new value reaches the plugin when setup runs (`rotm update`, or `./setup.sh` in a clone), not at `sysup`.
 
 To set other options, such as `branch`, `folder` or `snippetslab_folder`, use `/plugin configure prompts@jrmatherly-skills`. Setup writes only `repo`.
 
@@ -32,7 +32,7 @@ The plugin README suggests `gh auth setup-git`. Here that command writes the tra
 To check that git can read the repository without a prompt, run:
 
 ```shell
-GIT_TERMINAL_PROMPT=0 git ls-remote https://github.com/ HEAD < you > /prompts.git
+GIT_TERMINAL_PROMPT=0 git ls-remote https://github.com/you/prompts.git HEAD
 ```
 
 SSH works too. Each background pull then goes through the 1Password SSH agent, which asks for approval.
