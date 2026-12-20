@@ -142,7 +142,7 @@
   - `rotm settings set agents.prompts_repo https://github.com/jrmatherly/prompts.git`
 
   Then check that git can read it without a prompt: `GIT_TERMINAL_PROMPT=0 git ls-remote https://github.com/jrmatherly/prompts.git HEAD`. If that fails, add the credential helper line to `~/.gitconfig.local`.
-- [ ] **Step 3: Promote** `main` to `stable` on the owner's word, after CI's `check` passes on the commit. Then on this Mac run `rotm update`, which runs setup. Expected: `claude plugin list` shows `prompts@jrmatherly-skills` enabled, and in a new Desktop Code tab session `/p status` shows the clone and the prompts.
+- [x] **Step 3: Promote** `main` to `stable` on the owner's word, after CI's `check` passes on the commit. Then on this Mac run `rotm update`, which runs setup. Expected: `claude plugin list` shows `prompts@jrmatherly-skills` enabled, and in a new Desktop Code tab session `/p status` shows the clone and the prompts.
 - [x] **Step 4: Close out.** Fill in Outcome, move this plan to `plans/completed/`, and remove its row from `docs/superpowers/plans/README.md`. Tell the owner whether `AI-OS/references/cross-repo.md` needs an entry for this coupling to the plugin's `repo` key in `jrmatherly/skills`.
 
 ## Outcome
@@ -153,4 +153,4 @@
 - Task 4 Steps 1 and 2: `jrmatherly/prompts` got its first commit (`e243534`: a README and four prompts, `review`, `thorough`, `mise-review` and `docs-update`, two of them from SnippetsLab's "Mise Prompt" and "AI Structured Research Coding Assistant Prompt"). `GIT_TERMINAL_PROMPT=0 git ls-remote` reads it through the existing git credential manager, already set up in `~/.gitconfig.local`, so no new helper line was needed.
 - Task 4 Step 3: `stable` was promoted to `10b5176` after CI's `check` passed, and `rotm update` printed the off line before the settings were set.
 - Task 2 Step 5 (measured 2026-12-19, Claude Code 2.1.353): the first `setup/misc.sh` run printed `↻ Prompts plugin installed (https://github.com/jrmatherly/prompts.git)`, the second `✔ … prompts plugin unchanged`. The plugin is enabled at user scope, `.inputs.repo` holds the URL, the options sit in `pluginConfigs` in `~/.claude/settings.json`, and the library clone under `~/.claude/plugins/data/prompts-jrmatherly-skills/library` has the four prompts. A `claude-config save` into a scratch folder left out both the plugin and `pluginConfigs`.
-- Not checked: `/p status` in a new Desktop Code tab session, so Task 4 Step 3 stays open on that one check.
+- Task 4 Step 3, last check (2026-12-19, plugin `e87102bb7ed2`): in a new Desktop Code tab session `/p sync` printed `Synced.` and `/p status` printed `scratch: 0`, `library: 18` and the repo's last sync time.
