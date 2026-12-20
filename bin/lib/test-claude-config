@@ -269,6 +269,13 @@ echo '{}' > "$CLAUDE_CONFIG_DIR/settings.json"
 echo '{}' > "$CLAUDE_CONFIG_DIR/plugins/known_marketplaces.json"
 cc save plugins > /dev/null 2>&1
 check "save leaves a retired plugin out and keeps the rest" "! grep -q 'x@a' '$list' && grep -qx 'plugin y@a' '$list'"
+printf '{"plugins":{"prompts@jrmatherly-skills":[{"scope":"user"}],"jstack@jrmatherly-skills":[{"scope":"user"}]}}' > "$CLAUDE_CONFIG_DIR/plugins/installed_plugins.json"
+printf '{"pluginConfigs":{"prompts@jrmatherly-skills":{"options":{"repo":"https://example.test/p.git"}}}}' > "$CLAUDE_CONFIG_DIR/settings.json"
+cc save > /dev/null 2>&1
+check "save leaves opt-in plugins out" "! grep -q 'prompts@' '$list' && grep -qx 'plugin jstack@jrmatherly-skills' '$list'"
+check "save drops pluginConfigs" "jq -e 'has(\"pluginConfigs\") | not' '$CLAUDE_CONFIG_SAVE_DIR/claude-settings.json' > /dev/null"
+printf '{"plugins":{"x@a":[{"scope":"user"}],"y@a":[{"scope":"user"}],"z@a":[{"scope":"local"}]}}' > "$CLAUDE_CONFIG_DIR/plugins/installed_plugins.json"
+echo '{}' > "$CLAUDE_CONFIG_DIR/settings.json"
 mkdir -p "$tmp/bin"
 printf '#!/bin/bash\necho "$*" >> "%s/claude.log"\n' "$tmp" > "$tmp/bin/claude"
 chmod +x "$tmp/bin/claude"

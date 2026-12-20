@@ -79,9 +79,10 @@ skill_lock="$HOME/.agents/.skill-lock.json"
 # modelSettings is what /effort writes, keyed by a versioned model ID, so a
 # tracked entry goes stale at the next model release. autoMode names the
 # repositories and hosts one Mac trusts, private ones included, and the saved
-# file is public
+# file is public. pluginConfigs holds plugin options, which can name a
+# private repository
 settings_filter='del(.enabledPlugins, .extraKnownMarketplaces, .hooks, .modelSettings,
-    .autoMode, .apiKeyHelper, .awsCredentialExport, .awsAuthRefresh, .otelHeadersHelper)
+    .autoMode, .pluginConfigs, .apiKeyHelper, .awsCredentialExport, .awsAuthRefresh, .otelHeadersHelper)
   | if .env then .env |= with_entries(select((.key | test("^(CLAUDE_CODE_|DISABLE_|MAX_|AZURE_MCP_COLLECT_TELEMETRY$|HINDSIGHT_API_(LLM_PROVIDER|[A-Z_]*LLM_MODEL)$)"))
       and (.key | test("(TOKEN|SECRET|PASSPHRASE|API_KEY|CLIENT_KEY)$") | not)
       and (.key | IN("CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY", "CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT") | not)))
@@ -143,6 +144,9 @@ retired_plugins() {
   { sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//' "$retired_plugins_list" 2> /dev/null | grep -Ev '^(#|$)' || true; }
 }
 
+# Installed by setup/misc.sh only when its setting is on, so a save never lists them
+optin_plugins() { echo prompts@jrmatherly-skills; }
+
 # Only ever removes, as retire_settings does: a retired plugin still installed
 # at user scope is uninstalled, and nothing is installed or enabled
 retire_plugins() {
@@ -186,7 +190,10 @@ save_plugins() {
   # Read before the braces, where set -e is off: valid JSON in a changed format
   # fails here, or yields fewer lines, instead of saving a shorter list
   marketplaces=$(known_marketplaces | sort)
-  plugins=$(installed_plugins | { grep -vxFf <(retired_plugins) || true; } | sort)
+  plugins=$(installed_plugins | { grep -vxFf <(
+    retired_plugins
+    optin_plugins
+  ) || true; } | sort)
   if [ "$(grep -c . <<< "$marketplaces" || true)" != "$(jq length "$known")" ]; then
     echo "claude-config: $(tildify "$known") has a marketplace source this script can't read, kept $(tildify "$plugins_list")" >&2
     return 1
