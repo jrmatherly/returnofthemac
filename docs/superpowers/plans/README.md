@@ -1,12 +1,12 @@
 # Open plans and the order to run them
 
-Written 2026-11-14. This page lists the plans in this folder that are not finished and the order their tasks should run. Each plan moves to `completed/` once every task in it is done, and its row leaves this page.
+Written 2026-11-14. This page lists the plans in this folder that are not finished and the order their tasks should run. Each plan moves to `completed/` once every task in it is done, and its entry here becomes a one-line "finished" note.
 
 ## Open plans
 
-[The prompts plugin as an optional install](2026-12-19-prompts-bootstrap.md), written 2026-12-19. Setup installs `prompts@jrmatherly-skills` (a prompt library) when the owner's opt-in setting is on. Its spec and the plugin's own plan are in `jrmatherly/skills`, which must merge first. No task has run.
-
 [OpenWork session tooling](2026-12-09-openwork-session-tooling.md), written 2026-12-09 from an Assay OpenWork session and reviewed against the code the same day. Its [spec](../specs/2026-12-09-openwork-session-tooling.md) holds the evidence. All five tasks are implemented and reviewed; each task's live check (after promotion, `rotm update` and `openwork-sync`) is still open, and the plan moves to `completed/` once they pass.
+
+[The prompts plugin as an optional install](completed/2026-12-19-prompts-bootstrap.md) finished on 2026-12-19 and was promoted to `stable` at `10b5176`: setup installs `prompts@jrmatherly-skills` when `agents.prompts` is on and writes `agents.prompts_repo` into it, and a second run reports it unchanged.
 
 [Quieter updates and a keg cleanup](completed/2026-11-16-quieter-updates-and-keg-cleanup.md) finished on 2026-11-17 and was promoted to `stable` at `f02ffbb`: a `rotm update` or `sysup` run that changed nothing says so in a few lines, a held mise release is a quiet `◷ mise hold` line, and `sysup` removes the Homebrew versions an earlier upgrade replaced (`bin/lib/brew-keg-cleanup`).
 

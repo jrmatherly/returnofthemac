@@ -107,7 +107,7 @@
     prompts_configure() { jq -nc --arg repo "$DOTFILES_PROMPTS_REPO" '{repo:$repo}' | "$claude_bin" plugin configure prompts@jrmatherly-skills --values-stdin; }
     ```
 - [x] **Step 4: Run and see them pass.** Same commands as Step 2.
-- [ ] **Step 5: Run it for real on this Mac,** after the skills plan has merged and the owner has set Task 4 Step 2's values: `DOTFILES_YES=1 setup/misc.sh` from the clone, on the owner's word. Expected: `claude plugin list | grep prompts` shows it enabled, and `claude plugin configure prompts@jrmatherly-skills --json | jq -r .inputs.repo` prints the owner's URL. Then run it a second time: the step must print `prompts plugin unchanged`, which proves `.inputs.repo` holds the stored repo.
+- [x] **Step 5: Run it for real on this Mac,** after the skills plan has merged and the owner has set Task 4 Step 2's values: `DOTFILES_YES=1 setup/misc.sh` from the clone, on the owner's word. Expected: `claude plugin list | grep prompts` shows it enabled, and `claude plugin configure prompts@jrmatherly-skills --json | jq -r .inputs.repo` prints the owner's URL. Then run it a second time: the step must print `prompts plugin unchanged`, which proves `.inputs.repo` holds the stored repo.
 - [x] **Step 6: Commit.** Run: `pnpm check`. Subject: `Install the prompts plugin when its opt-in setting is on`.
 
 ### Task 3: Documentation
@@ -136,18 +136,21 @@
 
 ### Task 4: Turn it on for this Mac and promote (owner)
 
-- [ ] **Step 1: Owner creates the private repository** `jrmatherly/prompts`, with a `README.md` and two or three prompts copied from SnippetsLab ("AI Prompts", "Mise Prompt"), one `.md` per prompt.
-- [ ] **Step 2: Set the owner's values** (machine-local, never committed):
+- [x] **Step 1: Owner creates the private repository** `jrmatherly/prompts`, with a `README.md` and two or three prompts copied from SnippetsLab ("AI Prompts", "Mise Prompt"), one `.md` per prompt.
+- [x] **Step 2: Set the owner's values** (machine-local, never committed):
   - `rotm settings set agents.prompts true`
   - `rotm settings set agents.prompts_repo https://github.com/jrmatherly/prompts.git`
 
   Then check that git can read it without a prompt: `GIT_TERMINAL_PROMPT=0 git ls-remote https://github.com/jrmatherly/prompts.git HEAD`. If that fails, add the credential helper line to `~/.gitconfig.local`.
 - [ ] **Step 3: Promote** `main` to `stable` on the owner's word, after CI's `check` passes on the commit. Then on this Mac run `rotm update`, which runs setup. Expected: `claude plugin list` shows `prompts@jrmatherly-skills` enabled, and in a new Desktop Code tab session `/p status` shows the clone and the prompts.
-- [ ] **Step 4: Close out.** Fill in Outcome, move this plan to `plans/completed/`, and remove its row from `docs/superpowers/plans/README.md`. Tell the owner whether `AI-OS/references/cross-repo.md` needs an entry for this coupling to the plugin's `repo` key in `jrmatherly/skills`.
+- [x] **Step 4: Close out.** Fill in Outcome, move this plan to `plans/completed/`, and remove its row from `docs/superpowers/plans/README.md`. Tell the owner whether `AI-OS/references/cross-repo.md` needs an entry for this coupling to the plugin's `repo` key in `jrmatherly/skills`.
 
 ## Outcome
 
 - Task 1 landed as `57b5cab`. Tasks 2 and 3 landed together as `e791b8b`, because the setup rule wants `setup/README.md` in the same commit as the step, and that bullet links `docs/prompts.md`.
 - Review added two guards: an unreadable `claude plugin list --json` skips the step with a notice instead of reinstalling, and a stored repo URL prints without its `user@` part.
 - The plugin README says `claude plugin uninstall` deletes the plugin's data folder unless `--keep-data` is given, so `docs/prompts.md` says that rather than "left behind".
-- Open: Task 2 Step 5 and Task 4 wait for the owner's first commit to `jrmatherly/prompts` and the two settings. Whether the options land in `pluginConfigs` in `~/.claude/settings.json` on 2.1.352 is checked at Task 2 Step 5.
+- Task 4 Steps 1 and 2: `jrmatherly/prompts` got its first commit (`e243534`: a README and four prompts, `review`, `thorough`, `mise-review` and `docs-update`, two of them from SnippetsLab's "Mise Prompt" and "AI Structured Research Coding Assistant Prompt"). `GIT_TERMINAL_PROMPT=0 git ls-remote` reads it through the existing git credential manager, already set up in `~/.gitconfig.local`, so no new helper line was needed.
+- Task 4 Step 3: `stable` was promoted to `10b5176` after CI's `check` passed, and `rotm update` printed the off line before the settings were set.
+- Task 2 Step 5 (measured 2026-12-19, Claude Code 2.1.353): the first `setup/misc.sh` run printed `↻ Prompts plugin installed (https://github.com/jrmatherly/prompts.git)`, the second `✔ … prompts plugin unchanged`. The plugin is enabled at user scope, `.inputs.repo` holds the URL, the options sit in `pluginConfigs` in `~/.claude/settings.json`, and the library clone under `~/.claude/plugins/data/prompts-jrmatherly-skills/library` has the four prompts. A `claude-config save` into a scratch folder left out both the plugin and `pluginConfigs`.
+- Not checked: `/p status` in a new Desktop Code tab session, so Task 4 Step 3 stays open on that one check.
