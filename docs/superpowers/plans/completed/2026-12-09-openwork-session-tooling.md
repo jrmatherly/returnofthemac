@@ -8,7 +8,18 @@
 
 **Tech Stack:** bash 3.2 and jq (`bin/openwork-sync`, `bin/lib/test-openwork-sync`), Node ESM (`agents/openwork-claude-hooks.js`), OpenWork 0.18.78 with engine `opencode2` v2.4.3.
 
-**Spec:** [`docs/superpowers/specs/2026-12-09-openwork-session-tooling.md`](../specs/2026-12-09-openwork-session-tooling.md). Finding numbers below are its numbers. Read its "Owner decisions this builds on" first: decision 5 (2026-11-16) is why Task 2 exists, and decision 2 (2026-11-15) still rules out silencing the hook globally.
+**Spec:** [`docs/superpowers/specs/completed/2026-12-09-openwork-session-tooling.md`](../../specs/completed/2026-12-09-openwork-session-tooling.md). Finding numbers below are its numbers. Read its "Owner decisions this builds on" first: decision 5 (2026-11-16) is why Task 2 exists, and decision 2 (2026-11-15) still rules out silencing the hook globally.
+
+## Outcome
+
+Finished 2026-12-21. Every live check passed on the installed copy at `8e0d8f6` with OpenWork 0.18.81 (engine v2.4.6), read from the engine's session database and log, not from the chats' own accounts.
+
+| Task | Live result |
+| --- | --- |
+| 1 | "Read the page in my browser tab" led to `browser_tabs`, then `browser_observe`, in one turn, with no catalog search. |
+| 2 | `washplant` (switch set): no `CodeGraph` message, for a prompt that makes the hook print 4,052 characters without the switch. `~/dev/ai-kb` (no switch): a `CodeGraph` message. `ai-kb` stood in for `oh-my-cpa` because it git-ignores `.opencode/`; it was added as a workspace for the check and removed after. |
+| 4 | In `washplant`, `azure-cost` was refused (`permission.rejected`) and `systematic-debugging` loaded. None of the 111 denied skills is in the skill list the engine stored for that chat (the chat said `azure-cost` was listed, which the stored list contradicts). |
+| 5 | Settings opened with no config error. The engine parsed all 47 agents with a `system`. The Hindsight plugin injected its pages (the chat also said it had the tools), and `rtk` logged the chat's `git status` as rewritten. 16 of the 18 servers connected; `coderabbit` and `itsaplan` loaded but answered 401, so they need a sign-in, not a config change. |
 
 ## Order and dependencies
 
@@ -80,7 +91,7 @@ Expected: `conventions: all checks passed`.
 
 ### Task 2: Hooks get Claude Code's `env`
 
-**Done 2026-12-09** (`65ad678`). After review, an empty `CLAUDE_CONFIG_DIR` falls back to `~/.claude`, and `null` and object values are skipped. Step 7 (live) is still open.
+**Done 2026-12-09** (`65ad678`). After review, an empty `CLAUDE_CONFIG_DIR` falls back to `~/.claude`, and `null` and object values are skipped. Step 7 (live) passed on 2026-12-21.
 
 **Files:**
 - Modify: `agents/openwork-claude-hooks.js:14-56`
@@ -191,7 +202,7 @@ Run `opencode2 reload` (or restart OpenWork if `reload` does not affect the serv
 
 ### Task 5: v2 key names
 
-**Reversed 2026-12-12** (`91a6f44`). OpenWork 0.18.79 also runs an OpenCode 1.x engine, which rejects the v2 `permissions` key with `ConfigInvalidError`, so OpenWork's Settings failed to load config and providers. `openwork-sync` writes the 1.x names again (`agent` with `prompt`, `command`, a flat `mcp`, `permission` as a map, `plugin`), and the v2 engine converts them back. The old names are correct: do not redo Steps 1 to 4. Only Step 5 is still open, and it now checks the 1.x file.
+**Reversed 2026-12-12** (`91a6f44`). OpenWork 0.18.79 also runs an OpenCode 1.x engine, which rejects the v2 `permissions` key with `ConfigInvalidError`, so OpenWork's Settings failed to load config and providers. `openwork-sync` writes the 1.x names again (`agent` with `prompt`, `command`, a flat `mcp`, `permission` as a map, `plugin`), and the v2 engine converts them back. The old names are correct: do not redo Steps 1 to 4. Step 5 checks the 1.x file and passed on 2026-12-21.
 
 **Done 2026-12-09.** The values move under `agents`, `commands`, `plugins` and `mcp.servers`, and an agent's body becomes `system` (v2 drops `prompt` there; review caught that it would have left all 47 plugin subagents without instructions). Task 3 showed the engine already reads the old file in this form.
 

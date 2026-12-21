@@ -4,7 +4,9 @@ Written 2026-11-14. This page lists the plans in this folder that are not finish
 
 ## Open plans
 
-[OpenWork session tooling](2026-12-09-openwork-session-tooling.md), written 2026-12-09 from an Assay OpenWork session and reviewed against the code the same day. Its [spec](../specs/2026-12-09-openwork-session-tooling.md) holds the evidence. All five tasks are implemented and reviewed, and Task 5 (the v2 key names) was reversed on 2026-12-12 because OpenWork's 1.x engine rejects them; each task's live check (after promotion, `rotm update` and `openwork-sync`) is still open, and the plan moves to `completed/` once they pass.
+None.
+
+[OpenWork session tooling](completed/2026-12-09-openwork-session-tooling.md) finished on 2026-12-21, when its live checks passed on the installed copy; its Outcome table has each result. Its [spec](../specs/completed/2026-12-09-openwork-session-tooling.md) is filed in `completed/` too. Task 5 (the v2 key names) was reversed on 2026-12-12 because OpenWork's 1.x engine rejects them.
 
 [The prompts plugin as an optional install](completed/2026-12-19-prompts-bootstrap.md) finished on 2026-12-19 and was promoted to `stable` at `10b5176`: setup installs `prompts@jrmatherly-skills` when `agents.prompts` is on and writes `agents.prompts_repo` into it, and a second run reports it unchanged.
 

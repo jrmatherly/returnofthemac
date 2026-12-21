@@ -1,11 +1,11 @@
 # OpenWork session tooling: browser tools, the hooks adapter and per-project trimming
 
-Written 2026-12-09 from an OpenWork session in the Assay workspace (OpenWork 0.18.78, engine `opencode2` v2.4.3, Claude agent harness). Every finding below was checked on this Mac that day unless it says otherwise. The [plan](../plans/2026-12-09-openwork-session-tooling.md) builds on it.
+Written 2026-12-09 from an OpenWork session in the Assay workspace (OpenWork 0.18.78, engine `opencode2` v2.4.3, Claude agent harness). Every finding below was checked on this Mac that day unless it says otherwise. The [plan](../../plans/completed/2026-12-09-openwork-session-tooling.md) builds on it.
 
 ## Owner decisions this builds on
 
-- **2026-11-16, decision 5** ([project audit](completed/2026-11-16-project-audit.md), line 33): the CodeGraph prompt hook stays on by default and is switched off per project with `CODEGRAPH_NO_PROMPT_HOOK=1` in a project's `.claude/settings.json` or `.claude/settings.local.json`. Nothing here re-opens that. Finding 3 is about that switch not working in OpenWork.
-- **2026-11-15, decision 2** ([context audit](completed/2026-11-15-claude-code-context-audit.md)): the hook is not removed, wrapped or silenced globally. Still holds.
+- **2026-11-16, decision 5** ([project audit](2026-11-16-project-audit.md), line 33): the CodeGraph prompt hook stays on by default and is switched off per project with `CODEGRAPH_NO_PROMPT_HOOK=1` in a project's `.claude/settings.json` or `.claude/settings.local.json`. Nothing here re-opens that. Finding 3 is about that switch not working in OpenWork.
+- **2026-11-15, decision 2** ([context audit](2026-11-15-claude-code-context-audit.md)): the hook is not removed, wrapped or silenced globally. Still holds.
 - `2ab2dff` documents that OpenWork's Claude Code mode runs Claude Code with every setting source off. That is the root of finding 3.
 
 ## Findings
