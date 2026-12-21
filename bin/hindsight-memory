@@ -112,6 +112,8 @@ usage() {
 # hook's 20 s window, on every session start measured (spec, Latency and quota).
 # Pages refresh every six hours at a per-page hashed minute (H), skipped when nothing
 # changed, which bounds staleness now that pages are what a session sees.
+# The sessions API (hooks from 0.10) is off: it sends tool output, which the server
+# stores unredacted, and docs/privacy.md says tool results are never stored.
 defaults() {
   cat << EOF
 {
@@ -124,6 +126,7 @@ defaults() {
   "autoInject": "pages",
   "pageTriggerCron": "H */6 * * *",
   "pageRefreshEveryTurns": 10,
+  "sessionsApi": false,
   "toolGuideExtra": "Memory is a past record, not current state: verify any claim against the code before acting on it, and credit memory only when it informed the answer.",
   "defaultBankConfig": {
     "memory_defense": {
@@ -218,6 +221,8 @@ harnesses=(claude-code codex)
 # it; without a config it must, or the vendor defaults to Hindsight Cloud
 run_installer() {
   local server=(--server daemon)
+  # The installer puts new hooks live first, and may fail after that, before merge_defaults runs
+  [ ! -f "$cfg" ] || write_cfg '.sessionsApi //= false' || return 1
   ! is_remote || server=()
   "${installer[@]}" install "${harnesses[@]}" ${server[@]+"${server[@]}"}
 }
@@ -376,7 +381,7 @@ restart_daemon() {
 cmd_upgrade() {
   local latest newest
   need_json "$cfg"
-  run_installer || fail "the installer failed; the config is unchanged"
+  run_installer || fail "the installer failed"
   is_remote || sync_env
   merge_defaults
   [ "$env_changed" != 1 ] || stop_old_daemon
