@@ -1256,6 +1256,10 @@ check_true "REA, the same skill: no change" has '^✔ REA +skill in place$'
 mstub "$mfix/bin/hindsight-memory"
 quiet_misc
 check_true "Hindsight, nothing new: no change" has '^✔ Hindsight memory +already set up$'
+mstub "$mfix/bin/hindsight-memory" 'echo "hindsight-memory: no API key for the server; run: hindsight-memory remote <https-url> <op://reference>"'
+quiet_misc
+check_true "Hindsight, a server with no key: a notice, not ok" has '^● Hindsight memory +no API key for the server; run: hindsight-memory remote <https-url> <op://reference>$'
+mstub "$mfix/bin/hindsight-memory"
 # A failed registration: the end of its output and the log, as any failed step
 fresh
 mstub "$tmp/mbin/claude" 'case "$1 $2" in "mcp get") exit 1 ;; "mcp add") [ "$5" != mise ] || echo "add refused"; exit 1 ;; esac'

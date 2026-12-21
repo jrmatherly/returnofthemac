@@ -55,8 +55,8 @@ def hindsight_config() -> Path:
 
 
 def hindsight_url(config: dict) -> str:
-    if config.get("serverMode") == "self-hosted" and config.get("apiUrl"):
-        return config["apiUrl"]
+    if config.get("serverMode") == "self-hosted":
+        return config.get("apiUrl") or ""  # none: "down", not the local daemon's state
     return f"http://127.0.0.1:{config.get('apiPort') or 9077}"  # a stored null means the default, as jq's `.apiPort // 9077`
 
 
@@ -77,7 +77,8 @@ def _read_hindsight(name: str, s: Setting) -> Value:
         else:
             try:
                 with urllib.request.urlopen(f"{hindsight_url(config or {})}/health", timeout=1) as r:
-                    state = "running" if r.status == 200 else "down"
+                    # Parsed, because a login page in front of a server is a 200 too
+                    state = "running" if r.status == 200 and json.load(r) else "down"
             except Exception:
                 state = "down"
         return Value(s.id, state, Source.DEFAULT, None, False)

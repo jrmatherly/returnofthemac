@@ -34,7 +34,7 @@
 #
 # `hindsight-memory status`
 #
-# - Remove the hooks, the MCP server and the login item and stop the daemon (the config is kept aside as coding-agent.json.uninstalled, the memory database stays; `init` restores both):
+# - Remove the hooks, the MCP server and the login item and stop the daemon (the config is kept aside as coding-agent.json.uninstalled, the memory database stays; `init` restores both, but not a server's key):
 #
 # `hindsight-memory uninstall`
 #
@@ -135,6 +135,12 @@ defaults() {
 EOF
 }
 
+# need_json <file>: a missing file passes. Without this, is_remote reads a broken
+# config as local, and the vendor's installer reads it as {} and drops the server
+need_json() {
+  [ ! -e "$1" ] || jq -e . "$1" > /dev/null 2>&1 || fail "unreadable or invalid JSON: $1"
+}
+
 is_remote() { [ "$(jq -r '.serverMode // empty' "$cfg" 2> /dev/null)" = self-hosted ]; }
 
 # The one writer: write_cfg <jq filter> [jq args…]; a missing file reads as {}.
@@ -147,8 +153,8 @@ write_cfg() (
   rm -f "$cfg.tmp"
   trap 'rm -f "$cfg.tmp"' EXIT
   mkdir -p "$(dirname "$cfg")"
+  need_json "$cfg"
   if [ -e "$cfg" ]; then
-    jq -e . "$cfg" > /dev/null 2>&1 || fail "unreadable or invalid JSON: $cfg"
     # A caller's || turns set -e off in here, and the mv would then install an empty file
     jq "$@" "$filter" "$cfg" > "$cfg.tmp" || exit 1
   else
@@ -234,6 +240,7 @@ norm_path() {
 cmd_init() {
   local had_lock=0
   if [ ! -f "$cfg" ]; then
+    need_json "$aside"
     [ ! -f "$aside" ] || mv "$aside" "$cfg"
     # Only a config this run created or restored goes back aside: with hooks
     # already wired, a missing config would mean vendor defaults everywhere
@@ -368,6 +375,7 @@ restart_daemon() {
 
 cmd_upgrade() {
   local latest newest
+  need_json "$cfg"
   run_installer || fail "the installer failed; the config is unchanged"
   is_remote || sync_env
   merge_defaults
@@ -439,12 +447,12 @@ cmd_remote() {
   ensure_agent
   stop_daemon
   # Only a warning, so the switch also works away from the server's network
-  api_get 5 "$url/v1/default/banks" > /dev/null \
-    || warning "$url did not answer with this key; check the address and the reference, then: hindsight-memory status"
+  api_banks 5 "$url" > /dev/null \
+    || warning "$url did not answer as a Hindsight server with this key; check the address and the reference, then: hindsight-memory status"
   switched "$url"
 }
 
-# What the vendor's --server daemon does to the config, without needing npm to go back
+# What the vendor's --server daemon does to the config, and the key goes too, without needing npm to go back
 cmd_local() {
   need_config
   write_cfg '.serverMode = "daemon" | del(.apiUrl, .apiToken)'
@@ -457,6 +465,16 @@ cmd_local() {
 api_get() {
   jq -r '.apiToken // empty | "header = \("Authorization: Bearer " + . | @json)"' "$cfg" \
     | curl -sf --config - --max-time "$1" "$2" 2> /dev/null
+}
+
+# api_banks <max seconds> <base url>: the bank ids, one per line. Exits with api_get's
+# status, or 99 for an answer that isn't Hindsight's: curl -f takes a redirect or a
+# login page's 200 as success
+api_banks() {
+  local body
+  body=$(api_get "$1" "$2/v1/default/banks") || return
+  jq -e '.banks | arrays' <<< "$body" > /dev/null 2>&1 || return 99
+  jq -r '.banks[].bank_id' <<< "$body"
 }
 
 # Model calls come from the daemon's own request log (every call, with its
@@ -485,18 +503,20 @@ cmd_status() {
   need_config
   jq '{serverMode, disabled, optInOnly, optInPaths, codebaseSurvey}' "$cfg"
   warn_no_key
-  banks=$(api_get 3 "$api/v1/default/banks" | jq -r '.banks[].bank_id') || rc=$?
+  banks=$(api_banks 3 "$api") || rc=$?
   if [ "$rc" = 0 ]; then
     since=$(date -u -v-24H +%FT%TZ)
     echo "model calls, last 24 h, per bank (from $api):"
     for bank in $banks; do
       # 500 is the endpoint's page cap; the model split covers that many, the total is exact
       api_get 5 "$api/v1/default/banks/$bank/llm-requests?call_type=llm&start_date=$since&limit=500" \
-        | jq -r --arg b "$bank" '.items as $i | "  \($b): \(.total) calls" + ($i | group_by(.model) | map(" · \(.[0].model) ×\(length)") | join("")) + (if .total > ($i | length) then " (model split: first \($i | length))" else "" end)' \
+        | jq -er --arg b "$bank" '.items as $i | "  \($b): \(.total) calls" + ($i | group_by(.model) | map(" · \(.[0].model) ×\(length)") | join("")) + (if .total > ($i | length) then " (model split: first \($i | length))" else "" end)' 2> /dev/null \
         || echo "  $bank: request log unavailable"
     done
   elif [ "$rc" = 22 ]; then
     echo "model calls: $api answered with an HTTP error; check the key and the server"
+  elif [ "$rc" = 99 ]; then
+    echo "model calls: $api answered, but not as a Hindsight server (a login page?)"
   else
     echo "model calls: $server not reachable at $api"
   fi

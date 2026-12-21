@@ -76,8 +76,9 @@ def stub_run(stdout="", stderr="", returncode=0):
 def health_server():
     class Health(http.server.BaseHTTPRequestHandler):
         def do_GET(self):
-            self.send_response(200 if self.path == "/health" else 404)
+            self.send_response(200 if self.path in ("/health", "/login/health") else 404)
             self.end_headers()
+            self.wfile.write(b'{"status":"healthy"}' if self.path == "/health" else b"<html>Sign in</html>")
 
         def log_message(self, *args):
             pass
@@ -173,6 +174,13 @@ def test_hindsight_daemon_probe():
     with health_server() as port:               # http.server thread answering 200 on /health
         cfg.write_text(json.dumps({"apiPort": port}))
         assert A.read(by_id("hindsight.daemon")).value == "running"
+        remote = {"serverMode": "self-hosted", "apiPort": port}
+        cfg.write_text(json.dumps({**remote, "apiUrl": f"http://127.0.0.1:{port}"}))
+        assert A.read(by_id("hindsight.daemon")).value == "running"
+        cfg.write_text(json.dumps({**remote, "apiUrl": f"http://127.0.0.1:{port}/login"}))
+        assert A.read(by_id("hindsight.daemon")).value == "down"  # a login page's 200
+        cfg.write_text(json.dumps(remote))
+        assert A.read(by_id("hindsight.daemon")).value == "down"  # no address, though the local port answers
 
 
 def test_hindsight_url_follows_remote_config():

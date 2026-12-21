@@ -559,6 +559,8 @@ elif command_exists npx && command_exists uvx && command_exists jq && [ -x "$cla
   hindsight_env=$(cat "$hindsight_stamp" 2> /dev/null || true)
   if ! PATH="$(dirname "$claude_bin"):$PATH" capture "$DOTFILES_DIR/bin/hindsight-memory" init; then
     failed "Hindsight memory setup failed — run it later: hindsight-memory init"
+  elif grep -q 'no API key for the server' <<< "$out"; then
+    notice "no API key for the server; run: hindsight-memory remote <https-url> <op://reference>"
   elif $hindsight_new && [ -f "$hindsight_cfg" ]; then
     changed "installed for Claude Code and Codex"
     record_change setting "Hindsight memory" "installed for Claude Code and Codex"

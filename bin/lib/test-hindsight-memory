@@ -111,7 +111,7 @@ cat > "$HOME/bin/op" << 'EOF'
 #!/bin/bash
 echo "$*" >> "$HOME/op.log"
 [ ! -e "$HOME/op-fails" ] || exit 1
-echo tok-123
+[ -e "$HOME/op-empty" ] || echo tok-123
 EOF
 chmod +x "$HOME"/bin/*
 embed_version=$(sed -n 's/.*"hindsight-embed==\([^"]*\)".*/\1/p' "$repo/hindsight/pyproject.toml")
@@ -289,6 +289,8 @@ cat > "$HOME/bin/curl" << 'EOF'
 echo "$*" >> "$HOME/curl.log"
 cat >> "$HOME/curl.stdin"
 [ ! -e "$HOME/curl-exit" ] || exit "$(cat "$HOME/curl-exit")"
+[[ "$*" != *llm-requests* ]] || { cat "$HOME/curl-requests"; exit 0; }
+[ ! -e "$HOME/curl-body" ] || { cat "$HOME/curl-body"; exit 0; }
 echo '{"banks":[]}'
 EOF
 chmod +x "$HOME/bin/curl"
@@ -301,11 +303,20 @@ check_true "remote refuses a key that is not a 1Password reference" bash -c '! "
 touch "$HOME/op-fails"
 check_true "remote stops when 1Password does not answer" bash -c '! "$0" remote https://hs.example.com op://v/i/f 2> /dev/null' "$script"
 rm "$HOME/op-fails"
+touch "$HOME/op-empty"
+check_true "remote stops when the 1Password field is empty" bash -c '! "$0" remote https://hs.example.com op://v/i/f 2> /dev/null' "$script"
+rm "$HOME/op-empty"
 check "a refused remote changes nothing" "$before" "$(cat "$cfg")"
 check "a refused remote leaves the daemon alone" "" "$(cat "$HOME/embed.log")"
 echo '{}' > "$cfg.hindsight-backup" && chmod 644 "$cfg.hindsight-backup"
 echo '{}' > "$cfg.tmp" && chmod 644 "$cfg.tmp" # as an interrupted write leaves it
+real_jq=$(command -v jq)
+printf '#!/bin/bash\necho "$*" >> "$HOME/jq.log"\nexec "%s" "$@"\n' "$real_jq" > "$HOME/bin/jq"
+chmod +x "$HOME/bin/jq"
 check_true "remote switches the config" hm remote https://hs.example.com/ op://v/hindsight/KEY
+rm "$HOME/bin/jq"
+check_true "the config is written through jq" grep -q apiToken "$HOME/jq.log"
+check "with the key never in its arguments" "" "$(grep tok-123 "$HOME/jq.log" || true)"
 check "remote config" "self-hosted https://hs.example.com tok-123 null" "$(jq -r '[.serverMode, .apiUrl, .apiToken, (.embedPackagePath | tostring)] | join(" ")' "$cfg")"
 check "the key is read from the reference" "read op://v/hindsight/KEY" "$(tail -1 "$HOME/op.log")"
 check "the token is owner-only" 600 "$(stat -f %Lp "$cfg")"
@@ -335,22 +346,45 @@ check "never in the arguments, which ps shows, or on screen" "" "$(grep tok-123 
 check "status asks no local daemon" "" "$(cat "$HOME/embed.log")"
 echo 22 > "$HOME/curl-exit" # what curl -f answers to a 401, and to a gateway's 503
 check_true "an HTTP error is not reported as an unreachable server" grep -q 'answered with an HTTP error; check the key and the server$' <<< "$(hm status)"
-check_true "remote warns when the server refuses the key" grep -q 'did not answer with this key' <<< "$(hm remote https://hs.example.com op://v/hindsight/KEY 2>&1)"
+check_true "remote warns when the server refuses the key" grep -q 'did not answer as a Hindsight server with this key' <<< "$(hm remote https://hs.example.com op://v/hindsight/KEY 2>&1)"
 rm "$HOME/curl-exit"
+# What curl -f passes as success from a login proxy: a redirect's empty body, a page, someone else's JSON
+for body in '' '<html>Sign in</html>' '{"detail":"hello"}'; do
+  printf '%s' "$body" > "$HOME/curl-body"
+  check_true "remote warns about an answer that isn't Hindsight's: ${body:-empty}" grep -q 'did not answer as a Hindsight server' <<< "$(hm remote https://hs.example.com op://v/hindsight/KEY 2>&1)"
+  shown=$(hm status 2>&1)
+  check_true "… and status names it" grep -q 'answered, but not as a Hindsight server' <<< "$shown"
+  check "… with no jq error on screen" "" "$(grep 'jq:' <<< "$shown" || true)"
+done
+echo '{"banks":[{"bank_id":"b1"}]}' > "$HOME/curl-body"
+echo '{"total":3,"items":[{"model":"m1"},{"model":"m1"},{"model":"m2"}]}' > "$HOME/curl-requests"
+check_true "status counts a bank's calls per model" grep -qx '  b1: 3 calls · m1 ×2 · m2 ×1' <<< "$(hm status)"
+: > "$HOME/curl-requests"
+check_true "a bank whose log does not answer is named" grep -qx '  b1: request log unavailable' <<< "$(hm status)"
+rm "$HOME/curl-body"
 check "and says nothing of the kind when it answers" "" "$(hm remote https://hs.example.com op://v/hindsight/KEY 2>&1 | grep 'did not answer' || true)"
 check_true "remote says open clients keep the old server" grep -q 'reopen OpenWork' <<< "$(hm remote https://hs.example.com op://v/hindsight/KEY)"
 hm off
 check_true "remote says when memory is switched off" grep -q 'memory is off; run: hindsight-memory on' <<< "$(hm remote https://hs.example.com op://v/hindsight/KEY)"
 hm on
-real_jq=$(command -v jq)
+cp "$cfg" "$HOME/good"
+echo '{"serverMode": "self-hosted",}' > "$cfg"
+: > "$HOME/installer.log"
+check_true "upgrade refuses a broken config, which the installer would replace with a local one" bash -c '! "$0" upgrade 2> /dev/null && [ ! -s "$HOME/installer.log" ]' "$script"
+mv "$cfg" "$cfg.uninstalled"
+check_true "so does init with a broken set-aside config, and leaves it there" bash -c '! "$0" init 2> /dev/null && [ ! -s "$HOME/installer.log" ] && [ -e "$1.uninstalled" ] && [ ! -e "$1" ]' "$script" "$cfg"
+rm "$cfg.uninstalled"
+cp -p "$HOME/good" "$cfg"
+chmod 600 "$cfg"
 cat > "$HOME/bin/jq" << EOF
 #!/bin/bash
 [[ "\$*" != 'del(.apiToken) '* ]] || { echo tok-123; exit 5; }
 exec "$real_jq" "\$@"
 EOF
 chmod +x "$HOME/bin/jq"
-hm uninstall 2> /dev/null
+kept=$(hm uninstall 2>&1 > /dev/null)
 rm "$HOME/bin/jq"
+check_true "an uninstall that cannot drop the key says so" grep -q "API key is still in $cfg.uninstalled" <<< "$kept"
 check_true "a failed write leaves no copy of the key behind" [ ! -e "$cfg.tmp" ]
 check "an uninstall that cannot rewrite the config keeps it whole" "https://hs.example.com" "$(jq -r .apiUrl "$cfg.uninstalled")"
 hm init > /dev/null 2>&1

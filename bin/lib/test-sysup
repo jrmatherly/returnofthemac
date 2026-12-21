@@ -204,6 +204,7 @@ if [ -e "$STATE/hindsight-warns" ]; then echo "│  ✓ runtime staged at ~/.hin
 [ ! -e "$STATE/hindsight-change" ] || { mkdir -p "$HOME/.codex"; date +%s%N > "$HOME/.codex/hooks.json"; }
 if [ -e "$STATE/hindsight-lock" ]; then mkdir -p "$HOME/.hindsight/daemon-env"; date +%s%N > "$HOME/.hindsight/daemon-env/uv.lock"; echo "warning: the coding-agent daemon did not stop and still runs the old environment"; fi
 if [ -e "$STATE/hindsight-unbuilt" ]; then echo "warning: the daemon environment did not build; run: hindsight-memory upgrade"; mkdir -p "$HOME/.codex"; date +%s%N > "$HOME/.codex/hooks.json"; fi
+[ ! -e "$STATE/hindsight-nokey" ] || echo "hindsight-memory: no API key for the server; run: hindsight-memory remote <https-url> <op://reference>"
 echo "runtime re-staged"'
 # A failing stub, not a missing one: CI's macOS runner has a real cargo on PATH
 stub cargo '[ -e "$STATE/no-cargo" ] && exit 1; echo "cargo 1.99.1"'
@@ -418,10 +419,12 @@ only_dry_runs() { [ -s "$STATE/prune-args.log" ] && ! grep -v -- --dry-run "$STA
 check_true "undeclared: sysup never prunes" only_dry_runs
 check_true "undeclared: casks are reported too" grep -q -- '-m brew-cask' "$STATE/prune-args.log"
 rm -rf "$DOTFILES/logs" "$STATE/undeclared" "$STATE/hindsight-lock"
-touch "$STATE/prune-report-fails"
+touch "$STATE/prune-report-fails" "$STATE/hindsight-nokey"
 run
+check_true "no server key: a notice with the command" has '^● Hindsight memory +no API key for the server; run: hindsight-memory remote <https-url> <op://reference>$'
+check_true "no server key: … and the step is not also ok" lacks '^✔ Hindsight memory'
 check_true "prune report fails: fail line names the command" has '^✖ packages prune +run: mise bootstrap packages prune --dry-run$'
-rm -rf "$DOTFILES/logs" "$STATE/prune-report-fails"
+rm -rf "$DOTFILES/logs" "$STATE/prune-report-fails" "$STATE/hindsight-nokey"
 touch "$STATE/pkg-upgrade-fails" "$STATE/self-update-fails"
 run
 check_true "package upgrade fails: fail line names the command" has '^✖ packages +upgrade failed; run: mise bootstrap packages upgrade$'
