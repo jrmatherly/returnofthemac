@@ -836,6 +836,7 @@ if command -v claude > /dev/null; then
       [ -z "$newer" ] || status notice "Hindsight memory" "$newer"
       [ -z "$warned" ] || status notice "Hindsight memory" "installer: ${warned%%$'\n'*}; see the log"
       ! grep -q 'daemon did not stop' <<< "$out" || status notice "Hindsight memory" "the daemon did not stop and still runs the old environment; see the log"
+      ! grep -q 'no API key for the server' <<< "$out" || status notice "Hindsight memory" "no API key for the server; run: hindsight-memory remote <https-url> <op://reference>"
       # hindsight-memory exits 0 here and the hook is back on uvx; the removed lock is not an update
       if grep -q 'daemon environment did not build' <<< "$out"; then
         status notice "Hindsight memory" "daemon environment did not build; run: hindsight-memory upgrade"

@@ -54,8 +54,10 @@ def hindsight_config() -> Path:
     return Path(os.environ.get("HINDSIGHT_CONFIG") or Path.home() / ".hindsight/coding-agent.json")
 
 
-def hindsight_port(config: dict) -> int:
-    return config.get("apiPort") or 9077  # a stored null means the default, as jq's `.apiPort // 9077`
+def hindsight_url(config: dict) -> str:
+    if config.get("serverMode") == "self-hosted" and config.get("apiUrl"):
+        return config["apiUrl"]
+    return f"http://127.0.0.1:{config.get('apiPort') or 9077}"  # a stored null means the default, as jq's `.apiPort // 9077`
 
 
 def _load_hindsight() -> dict | None:
@@ -74,7 +76,7 @@ def _read_hindsight(name: str, s: Setting) -> Value:
             state = "uninstalled" if Path(f"{path}.uninstalled").exists() else "not installed"
         else:
             try:
-                with urllib.request.urlopen(f"http://127.0.0.1:{hindsight_port(config or {})}/health", timeout=1) as r:
+                with urllib.request.urlopen(f"{hindsight_url(config or {})}/health", timeout=1) as r:
                     state = "running" if r.status == 200 else "down"
             except Exception:
                 state = "down"

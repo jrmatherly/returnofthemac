@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# Manage Hindsight's local long-term memory for Claude Code and Codex (the hook package, its daemon and ~/.hindsight/coding-agent.json).
+# Manage Hindsight's long-term memory for Claude Code and Codex (the hook package, its daemon and ~/.hindsight/coding-agent.json).
 #
 # - Install the pinned hook package when it's missing, sync the daemon's locked environment (hindsight/uv.lock) into ~/.hindsight/daemon-env, merge this repo's defaults into the config, and install the login item that starts the daemon (setup/misc.sh runs this):
 #
@@ -22,7 +22,15 @@
 #
 # `hindsight-memory survey {{on|off}}`
 #
-# - Show the daemon, the login item, the config, the last 24 h of model calls per bank and model, and the plugin log:
+# - Use a Hindsight server you run instead of the local daemon (reads its API key from 1Password into the config, stops the daemon and removes the login item):
+#
+# `hindsight-memory remote {{https://hindsight.example.com}} {{op://vault/item/field}}`
+#
+# - Go back to the local daemon and its own database (what the server stored stays there):
+#
+# `hindsight-memory local`
+#
+# - Show the daemon or the server, the login item, the config, the last 24 h of model calls per bank and model, and the plugin log:
 #
 # `hindsight-memory status`
 #
@@ -32,7 +40,8 @@
 #
 # ---
 # Defaults are merged additively: keys already in the config win, so
-# hand edits survive init and upgrade; embedVersion and embedPackagePath always follow the script. The config is never tracked in the repo.
+# hand edits survive init and upgrade; embedVersion and embedPackagePath always follow the script. The config is never tracked in the repo,
+# and only its owner can read it, because remote mode keeps the server's key there.
 # Paths are stored as typed (a relative one resolved against the current
 # directory), one trailing slash stripped and a true $HOME prefix written as ~,
 # because the plugin expands only ~ and tests a literal prefix.
@@ -44,6 +53,7 @@
 #   HINDSIGHT_MEMORY_EMBED      instead of hindsight-embed from the daemon environment (uvx hindsight-embed@<pin> until it is built)
 #   HINDSIGHT_MEMORY_NPM        instead of npm
 #   HINDSIGHT_MEMORY_UV         instead of uv
+#   HINDSIGHT_MEMORY_OP         instead of op
 #   HINDSIGHT_DAEMON_ENV        instead of ~/.hindsight/daemon-env
 #   HINDSIGHT_MEMORY_LAUNCHCTL  instead of launchctl
 #
@@ -66,6 +76,7 @@ launchctl_cmd=${HINDSIGHT_MEMORY_LAUNCHCTL:-launchctl}
   installer=(${HINDSIGHT_MEMORY_INSTALLER:-npx -y @vectorize-io/hindsight-coding-agents@$CODING_AGENTS_VERSION})
   npm_cmd=(${HINDSIGHT_MEMORY_NPM:-npm})
   uv_cmd=(${HINDSIGHT_MEMORY_UV:-uv})
+  op_cmd=(${HINDSIGHT_MEMORY_OP:-op})
 }
 
 yellow=$(tput setaf 3 2> /dev/null || true)
@@ -91,7 +102,7 @@ else
 fi
 
 usage() {
-  echo "usage: hindsight-memory init|upgrade|status|uninstall|on|off|survey on|off|paths [list|add <dir>|remove <dir>]" >&2
+  echo "usage: hindsight-memory init|upgrade|status|uninstall|on|off|remote <https-url> <op://reference>|local|survey on|off|paths [list|add <dir>|remove <dir>]" >&2
   exit 1
 }
 
@@ -124,26 +135,33 @@ defaults() {
 EOF
 }
 
-# The one writer: write_cfg <jq filter> [jq args…]; a missing file reads as {}
-write_cfg() {
-  local filter=$1
+is_remote() { [ "$(jq -r '.serverMode // empty' "$cfg" 2> /dev/null)" = self-hosted ]; }
+
+# The one writer: write_cfg <jq filter> [jq args…]; a missing file reads as {}.
+# A subshell, so the umask (the file can hold the server's key) stays in here
+write_cfg() (
+  filter=$1
   shift
+  umask 077
+  # An interrupted write's leftover would keep its own, wider mode
+  rm -f "$cfg.tmp"
   mkdir -p "$(dirname "$cfg")"
   if [ -e "$cfg" ]; then
     jq -e . "$cfg" > /dev/null 2>&1 || fail "unreadable or invalid JSON: $cfg"
-    jq "$@" "$filter" "$cfg" > "$cfg.tmp"
+    # A caller's || turns set -e off in here, and the mv would then install an empty file
+    jq "$@" "$filter" "$cfg" > "$cfg.tmp" || exit 1
   else
-    echo '{}' | jq "$@" "$filter" > "$cfg.tmp"
+    echo '{}' | jq "$@" "$filter" > "$cfg.tmp" || exit 1
   fi
   mv "$cfg.tmp" "$cfg"
-}
+)
 
 # Sets env_changed to 1 when the installed lock changed; a failed sync removes
 # the lock (so merge_defaults unsets embedPackagePath and the hook uses uvx)
 # and never fails the script
+env_changed=0
 sync_env() {
   local before now stamp=$env_dir/.synced
-  env_changed=0
   # The lock last synced, kept apart from the lock itself: a failed sync removes
   # the lock, and a later good sync of the same lock must not stop a healthy daemon
   before=$(cat "$stamp" 2> /dev/null) || before=''
@@ -163,16 +181,23 @@ sync_env() {
 # shellcheck disable=SC2016 # $d and $p are jq variables
 # "0 6 * * *" was this script's own earlier default, not a user's choice, so it
 # moves to the current one; any other value is kept. embedPackagePath is set
-# only for a built environment whose lock is the reviewed one.
+# only for a built environment whose lock is the reviewed one, and never in
+# remote mode, which runs no daemon.
 merge_defaults() {
   local p=''
-  if [ -x "$env_dir/.venv/bin/hindsight-embed" ] && cmp -s "$env_dir/uv.lock" "$repo/hindsight/uv.lock"; then
+  if ! is_remote && [ -x "$env_dir/.venv/bin/hindsight-embed" ] && cmp -s "$env_dir/uv.lock" "$repo/hindsight/uv.lock"; then
     p=$env_dir
   fi
   write_cfg '$d * . | .embedVersion = $d.embedVersion
     | if $p == "" then del(.embedPackagePath) else .embedPackagePath = $p end
     | if .pageTriggerCron == "0 6 * * *" then .pageTriggerCron = $d.pageTriggerCron else . end' \
     --argjson d "$(defaults)" --arg p "$p"
+}
+
+# uninstall keeps no key in the config it sets aside, so init brings back a server without one
+warn_no_key() {
+  ! is_remote || jq -e '.apiToken // empty' "$cfg" > /dev/null \
+    || warning "no API key for the server; run: hindsight-memory remote <https-url> <op://reference>"
 }
 
 need_config() { [ -f "$cfg" ] || fail "no config at $cfg; run: hindsight-memory init"; }
@@ -182,7 +207,13 @@ aside=$cfg.uninstalled
 
 # The harnesses init wires; rollback and uninstall unwire only these
 harnesses=(claude-code codex)
-run_installer() { "${installer[@]}" install "${harnesses[@]}" --server daemon; }
+# --server daemon rewrites the server settings, so a remote config must not get
+# it; without a config it must, or the vendor defaults to Hindsight Cloud
+run_installer() {
+  local server=(--server daemon)
+  ! is_remote || server=()
+  "${installer[@]}" install "${harnesses[@]}" ${server[@]+"${server[@]}"}
+}
 
 norm_path() {
   local p=${1%/}
@@ -213,21 +244,32 @@ cmd_init() {
     fi
     [ -f "$cfg" ] || fail "the installer left no config at $cfg"
   fi
+  if is_remote; then
+    merge_defaults
+    ensure_agent
+    warn_no_key
+    return 0
+  fi
   # A first build has no daemon running from it, and a stop would fetch hindsight-embed through uvx
   [ ! -f "$env_dir/.synced" ] || had_lock=1
   sync_env
   merge_defaults
-  [ "$had_lock$env_changed" != 11 ] || stop_daemon
+  [ "$had_lock$env_changed" != 11 ] || stop_old_daemon
   ensure_agent
   [ "$had_lock$env_changed" != 11 ] || restart_daemon
 }
 
 # A daemon left running would keep old code in memory over a .venv whose files
 # were replaced; the next prompt's hook starts it from the new environment.
+stop_old_daemon() {
+  echo "daemon environment updated"
+  stop_daemon " and still runs the old environment"
+}
+
+# stop_daemon [what a daemon that stays up means]
 # Bounded because sysup puts no bound on upgrade.
 stop_daemon() {
   local bound=() pids pid alive
-  echo "daemon environment updated"
   ! command -v timeout > /dev/null || bound=(timeout 30)
   pids=$(pgrep -f 'hindsight[-_]api.* --port' || true)
   ! ${bound[@]+"${bound[@]}"} "${embed[@]}" -p coding-agent daemon stop || return 0
@@ -245,7 +287,7 @@ stop_daemon() {
       sleep 1
     done
   fi
-  warning "the coding-agent daemon did not stop and still runs the old environment; stop it with: ${embed[*]} -p coding-agent daemon stop"
+  warning "the coding-agent daemon did not stop${1:-}; stop it with: ${embed[*]} -p coding-agent daemon stop"
 }
 
 # The login item starts the daemon through the vendor's own starter (which exits
@@ -298,9 +340,9 @@ agent_loaded=0
 ensure_agent() {
   local domain
   domain=gui/$(id -u)
-  # With the kill switch on no hook uses the daemon, so nothing starts it at
+  # With the kill switch on, or a remote server, no hook uses the daemon, so nothing starts it at
   # login; a plist left in LaunchAgents would be loaded again at the next login
-  if [ "$(jq -r '.disabled // false' "$cfg" 2> /dev/null)" = true ]; then
+  if is_remote || [ "$(jq -r '.disabled // false' "$cfg" 2> /dev/null)" = true ]; then
     "$launchctl_cmd" bootout "$domain/$agent_label" 2> /dev/null || true
     rm -f "$agent_plist"
     return 0
@@ -326,11 +368,12 @@ restart_daemon() {
 cmd_upgrade() {
   local latest newest
   run_installer || fail "the installer failed; the config is unchanged"
-  sync_env
+  is_remote || sync_env
   merge_defaults
-  [ "$env_changed" != 1 ] || stop_daemon
+  [ "$env_changed" != 1 ] || stop_old_daemon
   ensure_agent
   [ "$env_changed" != 1 ] || restart_daemon
+  warn_no_key
   # pack --dry-run resolves the newest version npm's min-release-age allows today
   # (it fetches the tarball to do so); `npm view` ignores that setting and named
   # 0.8.3 a week before the pin could install it (checked 2026-10-29)
@@ -374,35 +417,87 @@ set_flag() {
   write_cfg '.[$k] = $v' --arg k "$1" --argjson v "$2"
 }
 
+# switched <where>: a client that stays open read the config when it started
+switched() {
+  echo "memory uses $1; quit and reopen OpenWork and any open agent session, which keep the old server until then"
+  [ "$(jq -r '.disabled // false' "$cfg")" != true ] || echo "memory is off; run: hindsight-memory on"
+}
+
+# The config is switched before the daemon stops, so no new hook starts it again
+cmd_remote() {
+  local url=${1%/} token
+  [[ $url == https://?* ]] || fail "the server URL must start with https://, because the key is sent with every request"
+  [[ $2 == op://?* ]] || fail "the key must be a 1Password reference (op://vault/item/field)"
+  need_config
+  token=$("${op_cmd[@]}" read "$2") || fail "could not read the key from 1Password; nothing changed"
+  [ -n "$token" ] || fail "the 1Password field is empty; nothing changed"
+  # Through the environment, because ps shows arguments
+  hs_token=$token write_cfg '.serverMode = "self-hosted" | .apiUrl = $url | .apiToken = $ENV.hs_token | del(.embedPackagePath)' --arg url "$url"
+  # The vendor's one-time copy; a later one is made from the owner-only config
+  [ ! -e "$cfg.hindsight-backup" ] || chmod 600 "$cfg.hindsight-backup"
+  ensure_agent
+  stop_daemon
+  # Only a warning, so the switch also works away from the server's network
+  api_get 5 "$url/v1/default/banks" > /dev/null \
+    || warning "$url did not answer with this key; check the address and the reference, then: hindsight-memory status"
+  switched "$url"
+}
+
+# What the vendor's --server daemon does to the config, without needing npm to go back
+cmd_local() {
+  need_config
+  write_cfg '.serverMode = "daemon" | del(.apiUrl, .apiToken)'
+  cmd_init
+  switched "the local daemon"
+}
+
+# api_get <max seconds> <url>: the key goes in on stdin, because ps shows arguments.
+# Exits with curl's status, 22 for an HTTP error such as a refused key
+api_get() {
+  jq -r '.apiToken // empty | "header = \("Authorization: Bearer " + . | @json)"' "$cfg" \
+    | curl -sf --config - --max-time "$1" "$2" 2> /dev/null
+}
+
 # Model calls come from the daemon's own request log (every call, with its
 # model), not the profile log, which names a scope only for calls over 10 s
 cmd_status() {
   local plugin_log=$HOME/.hindsight/coding-agents-logs/plugin.log
-  local api banks bank since
+  local api server banks bank since rc=0
   if [ ! -f "$cfg" ] && [ -f "$aside" ]; then
     echo "uninstalled (config kept at $aside; run: hindsight-memory init)"
     return
   fi
-  "${embed[@]}" -p coding-agent daemon status || true
-  if "$launchctl_cmd" print "gui/$(id -u)/$agent_label" > /dev/null 2>&1; then
-    echo "login item: loaded ($agent_plist)"
+  if is_remote; then
+    api=$(jq -r .apiUrl "$cfg")
+    server=server
+    echo "server: $api"
   else
-    echo "login item: not loaded; run: hindsight-memory init"
+    api="http://127.0.0.1:$(jq -r '.apiPort // 9077' "$cfg" 2> /dev/null || true)"
+    server=daemon
+    "${embed[@]}" -p coding-agent daemon status || true
+    if "$launchctl_cmd" print "gui/$(id -u)/$agent_label" > /dev/null 2>&1; then
+      echo "login item: loaded ($agent_plist)"
+    else
+      echo "login item: not loaded; run: hindsight-memory init"
+    fi
   fi
   need_config
   jq '{serverMode, disabled, optInOnly, optInPaths, codebaseSurvey}' "$cfg"
-  api="http://127.0.0.1:$(jq -r '.apiPort // 9077' "$cfg")"
-  if banks=$(curl -sf --max-time 3 "$api/v1/default/banks" 2> /dev/null | jq -r '.banks[].bank_id'); then
+  warn_no_key
+  banks=$(api_get 3 "$api/v1/default/banks" | jq -r '.banks[].bank_id') || rc=$?
+  if [ "$rc" = 0 ]; then
     since=$(date -u -v-24H +%FT%TZ)
     echo "model calls, last 24 h, per bank (from $api):"
     for bank in $banks; do
       # 500 is the endpoint's page cap; the model split covers that many, the total is exact
-      curl -sf --max-time 5 "$api/v1/default/banks/$bank/llm-requests?call_type=llm&start_date=$since&limit=500" 2> /dev/null \
+      api_get 5 "$api/v1/default/banks/$bank/llm-requests?call_type=llm&start_date=$since&limit=500" \
         | jq -r --arg b "$bank" '.items as $i | "  \($b): \(.total) calls" + ($i | group_by(.model) | map(" · \(.[0].model) ×\(length)") | join("")) + (if .total > ($i | length) then " (model split: first \($i | length))" else "" end)' \
         || echo "  $bank: request log unavailable"
     done
+  elif [ "$rc" = 22 ]; then
+    echo "model calls: $api refused the request; check its key"
   else
-    echo "model calls: daemon not reachable at $api"
+    echo "model calls: $server not reachable at $api"
   fi
   if [ -f "$plugin_log" ]; then
     echo "plugin.log:"
@@ -414,8 +509,12 @@ cmd_uninstall() {
   "${installer[@]}" uninstall "${harnesses[@]}" || fail "the vendor uninstall failed"
   "$launchctl_cmd" bootout "gui/$(id -u)/$agent_label" 2> /dev/null || true
   rm -f "$agent_plist"
-  "${embed[@]}" -p coding-agent daemon stop || warning "the coding-agent daemon did not stop (it may not be running)"
-  [ ! -f "$cfg" ] || mv "$cfg" "$aside"
+  is_remote || "${embed[@]}" -p coding-agent daemon stop || warning "the coding-agent daemon did not stop (it may not be running)"
+  if [ -f "$cfg" ]; then
+    # uninstall works without jq and on a broken config, so this only warns
+    ! grep -q '"apiToken"' "$cfg" || write_cfg 'del(.apiToken)' || warning "the server's API key is still in $aside"
+    mv "$cfg" "$aside"
+  fi
 }
 
 [ $# -gt 0 ] || usage
@@ -436,6 +535,11 @@ case $1 in
     set_flag disabled true
     ensure_agent
     ;;
+  remote)
+    [ $# -eq 3 ] || usage
+    cmd_remote "$2" "$3"
+    ;;
+  local) cmd_local ;;
   survey)
     case ${2:-} in
       on) set_flag codebaseSurvey true ;;
