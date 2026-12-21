@@ -43,6 +43,8 @@ A second idea, skipping the hook for messages another session relayed with `sess
 
 ### 5. `openwork-sync` writes keys the v2 schema marks deprecated
 
+**Superseded 2026-12-12** (`91a6f44`): OpenWork 0.18.79 also runs an OpenCode 1.x engine that rejects the v2 names, so the deprecated names stay on purpose.
+
 From `https://opencode.ai/config.json` on 2026-12-09: `agent`, `command`, `plugin` and `permission` are deprecated in favour of `agents`, `commands`, `plugins` and `permissions`. The flat `mcp.<name>` form is deprecated in favour of `mcp.servers.<name>`. `~/opencode.jsonc` uses `agent`, `command`, `plugin` and the flat `mcp` form; its `permissions` is already the current key. Everything still loads today: all 19 MCP servers are in the session's catalog. The risk is an engine release that drops the deprecated forms and silently loses every server. The scratch probe loaded a new-shape `agents` entry (`debug agents` listed it) but could not show MCP servers in either shape, so the MCP shape is unproven until Task 3.
 
 ## Audit in the dotfiles session

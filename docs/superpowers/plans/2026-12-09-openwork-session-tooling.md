@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** In OpenWork, agents use the built-in browser's page tools correctly, decision 5's per-project CodeGraph switch works, a project's `claude-stack` choices hide the skills of its off plugins, and `~/opencode.jsonc` uses the v2 key names.
+**Goal:** In OpenWork, agents use the built-in browser's page tools correctly, decision 5's per-project CodeGraph switch works, a project's `claude-stack` choices hide the skills of its off plugins, and `~/opencode.jsonc` uses the v2 key names (reversed on 2026-12-12, see Task 5).
 
 **Architecture:** One global rule (Task 1). One change to the hooks adapter so a hook's environment includes Claude Code's `env` settings (Task 2). A probe in a real OpenWork workspace that settles two engine behaviours (Task 3), which decides the shape of the per-project file `openwork-sync` writes (Task 4) and whether the key rename goes ahead (Task 5).
 
@@ -18,7 +18,7 @@
 | 2. Hooks get Claude Code's `env` | 3 | none | `agents/openwork-claude-hooks.js`, `bin/lib/test-openwork-sync`, `setup/README.md` |
 | 3. Probe the engine (gate) | 4, 5 | none | the spec only (a "Task 3 result" section) |
 | 4. Per-project skill denies | 4 | Task 3 | `bin/openwork-sync`, `bin/lib/test-openwork-sync`, `setup/README.md` |
-| 5. v2 key names | 5 | Task 3 (and Task 4 if both touch the summary line) | `bin/openwork-sync`, `bin/lib/test-openwork-sync` |
+| 5. v2 key names (reversed) | 5 | Task 3 (and Task 4 if both touch the summary line) | `bin/openwork-sync`, `bin/lib/test-openwork-sync` |
 
 Tasks 1, 2 and 3 are independent. Tasks 4 and 5 both edit `bin/openwork-sync` and its test, so run them one after the other.
 
@@ -187,11 +187,13 @@ Run `opencode2 reload` (or restart OpenWork if `reload` does not affect the serv
 
 `git commit -m "Hide a project's off plugins' skills in OpenWork too"`
 
-- [ ] **Step 7 (live, after promotion and `openwork-sync`):** `jq . <(sed 1d ~/dev/washplant/assay/.opencode/opencode.jsonc)` holds one deny rule per skill ID of Assay's nine off skill plugins (the spec counts 111 synced folders; a lower count is explained only by IDs an enabled plugin also ships), and none for such an ID. In a new chat in the `assay` workspace, loading `azure-cost` is refused and loading `systematic-debugging` works. Archive the chat.
+- [ ] **Step 7 (live, after promotion and `openwork-sync`):** `jq . <(sed 1d ~/dev/washplant/assay/.opencode/opencode.jsonc)` holds one `"<id>": "deny"` entry under `permission.skill` (a map since `91a6f44`, no longer a `permissions` list; 111 entries on 2026-12-20) per skill ID of Assay's nine off skill plugins (the spec counts 111 synced folders; a lower count is explained only by IDs an enabled plugin also ships), and none for such an ID. In a new chat in the `assay` workspace, loading `azure-cost` is refused and loading `systematic-debugging` works. Archive the chat.
 
 ### Task 5: v2 key names
 
-**Done 2026-12-09.** The values move under `agents`, `commands`, `plugins` and `mcp.servers`, and an agent's body becomes `system` (v2 drops `prompt` there; review caught that it would have left all 47 plugin subagents without instructions). Task 3 showed the engine already reads the old file in this form. Step 5 (live) is still open, and also checks that `GET /api/config` shows a `system` on each entry of `~/opencode.jsonc`'s `agents`.
+**Reversed 2026-12-12** (`91a6f44`). OpenWork 0.18.79 also runs an OpenCode 1.x engine, which rejects the v2 `permissions` key with `ConfigInvalidError`, so OpenWork's Settings failed to load config and providers. `openwork-sync` writes the 1.x names again (`agent` with `prompt`, `command`, a flat `mcp`, `permission` as a map, `plugin`), and the v2 engine converts them back. The old names are correct: do not redo Steps 1 to 4. Only Step 5 is still open, and it now checks the 1.x file.
+
+**Done 2026-12-09.** The values move under `agents`, `commands`, `plugins` and `mcp.servers`, and an agent's body becomes `system` (v2 drops `prompt` there; review caught that it would have left all 47 plugin subagents without instructions). Task 3 showed the engine already reads the old file in this form.
 
 **Files:**
 - Modify: `bin/openwork-sync:328-330` (the `body` jq) and `:340` (the server count)
@@ -211,7 +213,7 @@ Run `opencode2 reload` (or restart OpenWork if `reload` does not affect the serv
 
 `git commit -m "Write OpenWork's config with the v2 key names"`
 
-- [ ] **Step 5 (live, after promotion and `openwork-sync`):** after an OpenWork restart, `opencode2 api GET /api/mcp` for the `assay` workspace (the directory form from Task 3) lists the same 19 servers as before. A new chat still has the Hindsight tools and an `rtk`-rewritten shell command. Pass: nothing is missing compared with the Task 3 baseline.
+- [ ] **Step 5 (live, after promotion and `openwork-sync`):** after an OpenWork restart, `opencode2 api GET /api/mcp` for the `assay` workspace (the directory form from Task 3) lists every server named under `mcp` in `~/opencode.jsonc` (18 on 2026-12-20; the Task 3 baseline had 19). `GET /api/config` shows a `system` on each converted agent (47 on 2026-12-20), OpenWork's Settings opens with no config error, and a new chat has the Hindsight tools and an `rtk`-rewritten shell command. Pass: no server, agent prompt or tool is missing.
 
 ## Not in this plan
 
