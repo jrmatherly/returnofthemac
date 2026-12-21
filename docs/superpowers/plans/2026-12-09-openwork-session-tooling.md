@@ -111,7 +111,7 @@ Expected: it passes and prints its success line.
 
 `git commit -m "Give OpenWork's hooks the env of Claude Code's settings"`
 
-- [ ] **Step 7 (live, after promotion and `openwork-sync`):** start a new OpenWork chat in the `dotfiles` workspace with a prompt naming `openwork-sync` and `hooks.json`. Read it with `session.read` (`detail: full`). Pass: no synthetic message whose description is `CodeGraph`. Then the same in the `assay` workspace, which sets no switch. Pass: a `CodeGraph` synthetic message is present. Archive both chats.
+- [ ] **Step 7 (live, after promotion and `openwork-sync`):** start a new OpenWork chat in the `washplant` workspace, which sets the switch in `.claude/settings.local.json`, with a prompt naming two files of that repo. Read it with `session.read` (`detail: full`). Pass: no synthetic message whose description is `CodeGraph`. Then the same in a workspace that has a `.codegraph/` and sets no switch (`~/dev/oh-my-cpa` on 2026-12-20; `assay` has set it since 2026-12-10). Pass: a `CodeGraph` synthetic message is present. Archive both chats.
 
 ### Task 3: Probe the engine (gate for Tasks 4 and 5)
 
@@ -187,7 +187,7 @@ Run `opencode2 reload` (or restart OpenWork if `reload` does not affect the serv
 
 `git commit -m "Hide a project's off plugins' skills in OpenWork too"`
 
-- [ ] **Step 7 (live, after promotion and `openwork-sync`):** `jq . <(sed 1d ~/dev/washplant/assay/.opencode/opencode.jsonc)` holds one `"<id>": "deny"` entry under `permission.skill` (a map since `91a6f44`, no longer a `permissions` list; 111 entries on 2026-12-20) per skill ID of Assay's nine off skill plugins (the spec counts 111 synced folders; a lower count is explained only by IDs an enabled plugin also ships), and none for such an ID. In a new chat in the `assay` workspace, loading `azure-cost` is refused and loading `systematic-debugging` works. Archive the chat.
+- [ ] **Step 7 (live, after promotion and `openwork-sync`):** `jq . <(sed 1d ~/dev/washplant/assay/.opencode/opencode.jsonc)` holds one `"<id>": "deny"` entry under `permission.skill` (a map since `91a6f44`, no longer a `permissions` list; 111 entries on 2026-12-20) per skill ID of Assay's nine off skill plugins (the spec counts 111 synced folders; a lower count is explained only by IDs an enabled plugin also ships), and none for such an ID. This file half passed on 2026-12-20 for `assay` and `washplant` (111 denies each, the same choices). In a new chat in the `washplant` workspace, loading `azure-cost` is refused and loading `systematic-debugging` works. Archive the chat.
 
 ### Task 5: v2 key names
 
@@ -213,7 +213,7 @@ Run `opencode2 reload` (or restart OpenWork if `reload` does not affect the serv
 
 `git commit -m "Write OpenWork's config with the v2 key names"`
 
-- [ ] **Step 5 (live, after promotion and `openwork-sync`):** after an OpenWork restart, `opencode2 api GET /api/mcp` for the `assay` workspace (the directory form from Task 3) lists every server named under `mcp` in `~/opencode.jsonc` (18 on 2026-12-20; the Task 3 baseline had 19). `GET /api/config` shows a `system` on each converted agent (47 on 2026-12-20), OpenWork's Settings opens with no config error, and a new chat has the Hindsight tools and an `rtk`-rewritten shell command. Pass: no server, agent prompt or tool is missing.
+- [ ] **Step 5 (live, after promotion and `openwork-sync`):** after an OpenWork restart, `opencode2 api GET /api/mcp` for the `washplant` workspace (the directory form from Task 3) lists every server named under `mcp` in `~/opencode.jsonc` (18 on 2026-12-20; the Task 3 baseline had 19). `GET /api/config` shows a `system` on each converted agent (47 on 2026-12-20), OpenWork's Settings opens with no config error, and a new chat has the Hindsight tools and an `rtk`-rewritten shell command. Pass: no server, agent prompt or tool is missing.
 
 ## Not in this plan
 
