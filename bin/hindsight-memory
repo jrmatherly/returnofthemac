@@ -143,8 +143,9 @@ write_cfg() (
   filter=$1
   shift
   umask 077
-  # An interrupted write's leftover would keep its own, wider mode
+  # An interrupted write's leftover would keep its own, wider mode, and a failed one holds the key
   rm -f "$cfg.tmp"
+  trap 'rm -f "$cfg.tmp"' EXIT
   mkdir -p "$(dirname "$cfg")"
   if [ -e "$cfg" ]; then
     jq -e . "$cfg" > /dev/null 2>&1 || fail "unreadable or invalid JSON: $cfg"
@@ -495,7 +496,7 @@ cmd_status() {
         || echo "  $bank: request log unavailable"
     done
   elif [ "$rc" = 22 ]; then
-    echo "model calls: $api refused the request; check its key"
+    echo "model calls: $api answered with an HTTP error; check the key and the server"
   else
     echo "model calls: $server not reachable at $api"
   fi

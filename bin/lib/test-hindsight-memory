@@ -333,8 +333,8 @@ check_true "status names the server" grep -q 'server not reachable at https://hs
 check "status sends the key on stdin" 'header = "Authorization: Bearer tok-123"' "$(cat "$HOME/curl.stdin")"
 check "never in the arguments, which ps shows, or on screen" "" "$(grep tok-123 "$HOME/curl.log" - <<< "$shown" || true)"
 check "status asks no local daemon" "" "$(cat "$HOME/embed.log")"
-echo 22 > "$HOME/curl-exit" # what curl -f answers to a 401
-check_true "a refused key is not reported as an unreachable server" grep -q 'refused the request; check its key$' <<< "$(hm status)"
+echo 22 > "$HOME/curl-exit" # what curl -f answers to a 401, and to a gateway's 503
+check_true "an HTTP error is not reported as an unreachable server" grep -q 'answered with an HTTP error; check the key and the server$' <<< "$(hm status)"
 check_true "remote warns when the server refuses the key" grep -q 'did not answer with this key' <<< "$(hm remote https://hs.example.com op://v/hindsight/KEY 2>&1)"
 rm "$HOME/curl-exit"
 check "and says nothing of the kind when it answers" "" "$(hm remote https://hs.example.com op://v/hindsight/KEY 2>&1 | grep 'did not answer' || true)"
@@ -345,12 +345,13 @@ hm on
 real_jq=$(command -v jq)
 cat > "$HOME/bin/jq" << EOF
 #!/bin/bash
-[[ "\$*" != 'del(.apiToken) '* ]] || exit 5
+[[ "\$*" != 'del(.apiToken) '* ]] || { echo tok-123; exit 5; }
 exec "$real_jq" "\$@"
 EOF
 chmod +x "$HOME/bin/jq"
 hm uninstall 2> /dev/null
 rm "$HOME/bin/jq"
+check_true "a failed write leaves no copy of the key behind" [ ! -e "$cfg.tmp" ]
 check "an uninstall that cannot rewrite the config keeps it whole" "https://hs.example.com" "$(jq -r .apiUrl "$cfg.uninstalled")"
 hm init > /dev/null 2>&1
 hm uninstall
