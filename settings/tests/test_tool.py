@@ -175,10 +175,12 @@ def test_hindsight_daemon_probe():
         assert A.read(by_id("hindsight.daemon")).value == "running"
 
 
-def test_hindsight_port_treats_null_as_the_default():
-    assert tool.hindsight_port({"apiPort": None}) == 9077     # the live config holds null
-    assert tool.hindsight_port({}) == 9077
-    assert tool.hindsight_port({"apiPort": 1}) == 1
+def test_hindsight_url_follows_remote_config():
+    remote = {"serverMode": "self-hosted", "apiUrl": "https://hs.example.com", "apiPort": 9078}
+    assert tool.hindsight_url(remote) == "https://hs.example.com"
+    assert tool.hindsight_url({"serverMode": "daemon", "apiPort": 9078}) == "http://127.0.0.1:9078"
+    assert tool.hindsight_url({"apiPort": None}) == "http://127.0.0.1:9077"     # the live config holds null
+    assert tool.hindsight_url({}) == "http://127.0.0.1:9077"
 
 
 def test_registry_defaults_match_the_script():
