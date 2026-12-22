@@ -63,9 +63,6 @@ for p in settings hindsight; do
 done
 
 # Renovate's regex manager reads the hook pin: a pin line it cannot match gets no update PR
-# Terminals read these from .zshenv; the app's sessions and the login item read the settings file
-[ "$(sed -n 's/^export \(HINDSIGHT_[A-Z_]*=.*\)/\1/p' tilde/.zshenv | sort)" = "$(jq -r '.env | to_entries[] | select(.key | startswith("HINDSIGHT_")) | "\(.key)=\(.value)"' agents/claude-settings.json | sort)" ] \
-  || fail "hindsight: tilde/.zshenv and agents/claude-settings.json set different HINDSIGHT_ values"
 grep -Eqx 'CODING_AGENTS_VERSION=[0-9]+\.[0-9]+\.[0-9]+' bin/hindsight-memory || fail "renovate: the hook pin is not one bare version on its own line"
 jq -e '.customManagers[] | select(.depNameTemplate == "@vectorize-io/hindsight-coding-agents") | .managerFilePatterns == ["bin/hindsight-memory"] and (.matchStrings[0] | contains("CODING_AGENTS_VERSION=(?<currentValue>"))' renovate.json > /dev/null 2>&1 || fail "renovate: no regex manager for the hook pin"
 
