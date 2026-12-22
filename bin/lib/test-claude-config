@@ -240,6 +240,10 @@ echo '{"permissions":{"allow":["Bash(local)"]}}' > "$CLAUDE_CONFIG_DIR/settings.
 rm "$CLAUDE_CONFIG_SAVE_DIR/claude-permissions-retired.txt"
 cc save settings > /dev/null 2>&1
 check "no retired list keeps the rules" "jq -e '.permissions.allow | index(\"Bash(local)\")' '$base' > /dev/null"
+tracked_settings="$(cd "$(dirname "$0")/../.." && pwd -P)/agents/claude-settings.json"
+jq '{env}' "$tracked_settings" > "$CLAUDE_CONFIG_DIR/settings.json"
+cc save settings > /dev/null 2>&1
+check "save keeps every variable the tracked settings set" "[ \"\$(jq -S .env '$base')\" = \"\$(jq -S .env '$tracked_settings')\" ]"
 negation_last() { jq -e '.permissions.deny == ["Read(**/.env)", "Read(**/.env.*)", "Read(!.env.example)"]' "$1" > /dev/null; }
 echo '{"permissions":{"deny":["Read(**/.env.*)","Read(!.env.example)","Read(**/.env)"]}}' > "$CLAUDE_CONFIG_DIR/settings.json"
 cc save settings > /dev/null 2>&1

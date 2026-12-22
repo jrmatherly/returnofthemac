@@ -83,7 +83,7 @@ skill_lock="$HOME/.agents/.skill-lock.json"
 # private repository
 settings_filter='del(.enabledPlugins, .extraKnownMarketplaces, .hooks, .modelSettings,
     .autoMode, .pluginConfigs, .apiKeyHelper, .awsCredentialExport, .awsAuthRefresh, .otelHeadersHelper)
-  | if .env then .env |= with_entries(select((.key | test("^(CLAUDE_CODE_|DISABLE_|MAX_|AZURE_MCP_COLLECT_TELEMETRY$|HINDSIGHT_API_(LLM_PROVIDER|[A-Z_]*LLM_MODEL)$)"))
+  | if .env then .env |= with_entries(select((.key | test("^(CLAUDE_CODE_|DISABLE_|MAX_|AZURE_MCP_COLLECT_TELEMETRY$|HINDSIGHT_API_(LLM_PROVIDER|SESSION_DROP_SAVED_TURNS|[A-Z_]*LLM_MODEL)$)"))
       and (.key | test("(TOKEN|SECRET|PASSPHRASE|API_KEY|CLIENT_KEY)$") | not)
       and (.key | IN("CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY", "CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT") | not)))
       | if .env == {} then del(.env) else . end
