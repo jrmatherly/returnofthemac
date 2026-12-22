@@ -62,7 +62,7 @@
 set -euo pipefail
 
 # Bumping either pin is a reviewed commit; the daemon's versions live in hindsight/pyproject.toml
-CODING_AGENTS_VERSION=0.9.1
+CODING_AGENTS_VERSION=0.10.1
 repo=$(cd "$(dirname "$0")/.." && pwd -P)
 EMBED_VERSION=$(sed -n 's/.*"hindsight-embed==\([^"]*\)".*/\1/p' "$repo/hindsight/pyproject.toml" 2> /dev/null) || EMBED_VERSION=''
 
@@ -274,6 +274,9 @@ cmd_init() {
 # were replaced; the next prompt's hook starts it from the new environment.
 stop_old_daemon() {
   echo "daemon environment updated"
+  # In the profile, which beats the environment: a hook from a shell opened before the
+  # update can start the daemon again while the old one drains
+  "${embed[@]}" profile set-env coding-agent HINDSIGHT_API_SESSION_DROP_SAVED_TURNS true > /dev/null 2>&1 || true
   stop_daemon " and still runs the old environment"
 }
 

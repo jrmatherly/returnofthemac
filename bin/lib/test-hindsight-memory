@@ -201,6 +201,7 @@ check "no daemon stop when the lock is unchanged" 0 "$(grep -c 'daemon stop' "$H
 echo older > "$HINDSIGHT_DAEMON_ENV/.synced"
 check "upgrade reports the change" "daemon environment updated" "$(hm upgrade | grep 'daemon environment')"
 check "a changed lock stops the daemon once" 1 "$(grep -c -- '-p coding-agent daemon stop' "$HOME/embed.log")"
+check "its profile gets the session setting first, for a hook that restarts it meanwhile" "profile set-env coding-agent HINDSIGHT_API_SESSION_DROP_SAVED_TURNS true" "$(grep -B1 -m1 'daemon stop' "$HOME/embed.log" | head -1)"
 check_true "the stop is bounded" grep -qx -- "30 $HOME/bin/embed -p coding-agent daemon stop" "$HOME/timeout.log"
 echo older > "$HINDSIGHT_DAEMON_ENV/.synced"
 touch "$HOME/embed-fails"
@@ -407,8 +408,8 @@ check "local config" "daemon null null" "$(jq -r '[.serverMode, (.apiUrl | tostr
 check_true "local brings the login item back" test -e "$plist"
 
 # The hooks read the pins from the environment Claude Code gives them: tilde/.zshenv
-# for terminals, the settings env for the app. A pin missing from one file reverts
-# that launch path to the provider's default model without any error.
-check "zshenv and claude-settings.json agree on the Hindsight pins" \
-  "$(grep -oE '^export HINDSIGHT_API_[A-Z_]*LLM_(PROVIDER|MODEL)=.*' "$repo/tilde/.zshenv" | sed 's/^export //' | sort)" \
-  "$(jq -r '.env | to_entries[] | select(.key | test("^HINDSIGHT_API_[A-Z_]*LLM_(PROVIDER|MODEL)$")) | "\(.key)=\(.value)"' "$repo/agents/claude-settings.json" | sort)"
+# for terminals, the settings env for the app. A variable missing from one file gives
+# that launch path the vendor's default without any error.
+check "zshenv and claude-settings.json agree on the Hindsight variables" \
+  "$(grep -oE '^export HINDSIGHT_[A-Z0-9_]+=.*' "$repo/tilde/.zshenv" | sed 's/^export //' | sort)" \
+  "$(jq -r '.env | to_entries[] | select(.key | startswith("HINDSIGHT_")) | "\(.key)=\(.value)"' "$repo/agents/claude-settings.json" | sort)"
