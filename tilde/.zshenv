@@ -22,6 +22,9 @@ export HINDSIGHT_API_LLM_PROVIDER=claude-code
 export HINDSIGHT_API_LLM_MODEL=claude-sonnet-5-5
 export HINDSIGHT_API_RETAIN_LLM_MODEL=claude-haiku-5-5
 export HINDSIGHT_API_CONSOLIDATION_LLM_MODEL=claude-haiku-5-5
+# The local server blanks a session's raw text, tool output included, once it is
+# saved, instead of keeping it 7 days (docs/privacy.md)
+export HINDSIGHT_API_SESSION_DROP_SAVED_TURNS=true
 
 # Values set with `mise set --override` beat the exports above (zsh/override-env.zsh)
 source "$DOTFILES/zsh/override-env.zsh"
