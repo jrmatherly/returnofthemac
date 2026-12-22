@@ -1,6 +1,6 @@
 # prompts
 
-The prompts plugin is a library of saved prompts for Claude Code. `/p <name>` puts a prompt in the prompt box, in the Desktop Code tab and in the terminal. The prompts come from your own git repository, a local folder, a scratchpad and, if you name one, a SnippetsLab folder. It is maintained in [jrmatherly/skills](https://github.com/jrmatherly/skills) (`plugins/prompts`, MIT). For how to write and use prompts, read the [plugin README](https://github.com/jrmatherly/skills/blob/main/plugins/prompts/README.md), or run `/p help` in a session for the cheat sheet.
+The prompts plugin is a library of saved prompts for Claude Code. `/p <name>` puts a prompt in the prompt box, in the Desktop Code tab and in the terminal. The prompts come from your own git repository, a local folder, your named clippings and, if you name one, a SnippetsLab folder. It is maintained in [jrmatherly/skills](https://github.com/jrmatherly/skills) (`plugins/prompts`, MIT). For how to write and use prompts, read the [plugin README](https://github.com/jrmatherly/skills/blob/main/plugins/prompts/README.md), or run `/p help` in a session for the cheat sheet.
 
 This page covers what setup does with it. Setup installs it only when you turn it on, so a fork of these dotfiles never gets it by default. That is also why `agents/claude-plugins.txt` does not list it.
 
@@ -11,7 +11,7 @@ This page covers what setup does with it. Setup installs it only when you turn i
 3. Run `rotm update` (in a clone, `./setup.sh`), or click **More ▸ Run Setup Again…** in the menu bar app.
 4. Start a new Claude Code session, then run `/p status`.
 
-Setup refreshes the `jrmatherly-skills` marketplace, then installs `prompts@jrmatherly-skills` with your repository as its `repo` option. With `agents.prompts_repo` empty, the plugin has only the scratchpad until you set a repository.
+Setup refreshes the `jrmatherly-skills` marketplace, then installs `prompts@jrmatherly-skills` with your repository as its `repo` option. With `agents.prompts_repo` empty, the plugin has only your clippings until you set a repository.
 
 ## Change the repository
 
@@ -53,4 +53,4 @@ Setup never uninstalls the plugin. With the setting off, the setup step only say
 - The settings: `~/.config/rotm/config.override.toml`, carried to your next Mac by settings sync.
 - The plugin's options: `pluginConfigs` in `~/.claude/settings.json`. `claude-config save` leaves them out of the public `agents/claude-settings.json`.
 - The copy of your repository: `~/.claude/plugins/data/prompts-jrmatherly-skills/library`.
-- The scratchpad: the plugin's own store on this Mac.
+- Your clippings: the plugin's own store on this Mac, not synced to another one.
