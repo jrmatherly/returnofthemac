@@ -47,7 +47,6 @@ cat > "$HOME/bin/installer" << 'EOF'
 #!/bin/bash
 echo "$*" >> "$HOME/installer.log"
 if [ "$1" = install ]; then
-  jq .sessionsApi "$HINDSIGHT_CONFIG" > "$HOME/sessions-at-install" 2> /dev/null
   [ -e "$HOME/installer-fails" ] && exit 1
   # like the real installer: only --server daemon sets the mode, and it drops apiUrl
   if [[ " $* " == *' --server daemon '* ]]; then
@@ -149,7 +148,7 @@ check "and the Hindsight settings of the Claude settings env, nothing else" \
   "$(plutil -extract EnvironmentVariables json -o - "$plist" | jq -cS 'del(.PATH)')"
 check "it starts at login and launchd never restarts it" "true none" "$(plutil -extract RunAtLoad raw -o - "$plist") $(plutil -extract KeepAlive raw -o - "$plist" 2> /dev/null || echo none)"
 check "init writes the tool guide line" true "$(jq '.toolGuideExtra | startswith("Memory is a past record")' "$cfg")"
-check "init turns the hooks' sessions API off" false "$(jq .sessionsApi "$cfg")"
+check "init turns the hooks' sessions API on" true "$(jq .sessionsApi "$cfg")"
 jq '.optInPaths = ["~/work"]' "$cfg" > "$cfg.t" && mv "$cfg.t" "$cfg"
 check_true "init again keeps the edited list and skips the installer" hm init
 check "edited list kept" '["~/work"]' "$(jq -c .optInPaths "$cfg")"
@@ -166,11 +165,11 @@ check_true "init keeps a user cron" hm init
 check "user cron kept" "H 3 * * *" "$(jq -r .pageTriggerCron "$cfg")"
 jq 'del(.sessionsApi)' "$cfg" > "$cfg.t" && mv "$cfg.t" "$cfg"
 check_true "upgrade reruns the installer" hm upgrade
-check "the sessions API is off before the installer puts new hooks live" false "$(cat "$HOME/sessions-at-install")"
+check "upgrade adds a default the config lacks" true "$(jq .sessionsApi "$cfg")"
 check "installer rerun by upgrade" 2 "$(wc -l < "$HOME/installer.log" | tr -d ' ')"
-jq '.sessionsApi = true' "$cfg" > "$cfg.t" && mv "$cfg.t" "$cfg"
-check_true "upgrade with the sessions API chosen" hm upgrade
-check "a chosen sessions API stays on" true "$(jq .sessionsApi "$cfg")"
+jq '.sessionsApi = false' "$cfg" > "$cfg.t" && mv "$cfg.t" "$cfg"
+check_true "upgrade with the sessions API turned off" hm upgrade
+check "it stays off" false "$(jq .sessionsApi "$cfg")"
 check "upgrade keeps the edited list" '["~/work"]' "$(jq -c .optInPaths "$cfg")"
 check "no notice when npm has the pinned version" "" "$(hm upgrade | grep 'newer release' || true)"
 touch "$HOME/npm-older"
