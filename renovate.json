@@ -2,9 +2,9 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["config:recommended"],
   "timezone": "America/New_York",
-  "minimumReleaseAge": "2 days",
+  "minimumReleaseAge": "4 hours",
   "lockFileMaintenance": {
-    "description": "A lock file refresh has no release timestamp, so the hold above would never end. pnpm-workspace.yaml and settings/pyproject.toml apply the 48 hours instead",
+    "description": "A lock file refresh has no release timestamp, so the hold above would never end. pnpm-workspace.yaml and settings/pyproject.toml apply the 4 hours instead",
     "enabled": true,
     "minimumReleaseAge": null
   },

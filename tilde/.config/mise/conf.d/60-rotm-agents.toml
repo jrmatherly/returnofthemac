@@ -23,14 +23,8 @@
 "npm:@colbymchenry/codegraph" = "latest"
 # REA (https://github.com/morluto/rea) — reverse-engineering MCP server and
 # CLI (`rea`) that drives Ghidra (the security module) and Hopper (the apps
-# module); setup/misc.sh registers `rea mcp` with Claude Code. It ships several
-# releases a day, so
-# the 48 h release-age cutoff in config.toml would hold `latest` several versions
-# behind; shortened to 6 h for this tool. The cutoff also screens the tool's
-# transitive dependencies (mise passes it to its embedded npm client), which
-# is why it is not 0: a few hours still catches a pulled release. npm's own
-# `min-release-age=2` from setup/misc.sh never applies to mise installs.
-"npm:rea-agents" = { version = "latest", minimum_release_age = "6h" }
+# module); setup/misc.sh registers `rea mcp` with Claude Code.
+"npm:rea-agents" = "latest"
 
 [dotfiles]
 # The rules describe tools this module installs. `depends` writes them after

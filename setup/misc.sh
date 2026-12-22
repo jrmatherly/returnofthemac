@@ -445,11 +445,11 @@ fi
 serena_bin="$HOME/.local/bin/serena"
 if $agents_on && command_exists uv && [ ! -x "$serena_bin" ]; then
   step Serena
-  if capture uv tool install --exclude-newer "48 hours" -p 3.13 serena-agent; then
+  if capture uv tool install --exclude-newer "4 hours" -p 3.13 serena-agent; then
     changed "installed"
     record_change tool serena-agent "installed with uv"
   else
-    failed "Serena install failed — run it later: uv tool install --exclude-newer '48 hours' -p 3.13 serena-agent"
+    failed "Serena install failed — run it later: uv tool install --exclude-newer '4 hours' -p 3.13 serena-agent"
   fi
 elif $agents_on && [ -x "$serena_bin" ]; then
   step_name=Serena
@@ -471,11 +471,11 @@ scrapling_mcp_bin="$HOME/.local/bin/scrapling-mcp"
 scrapling_new=false
 if $agents_on && command_exists uv && [ ! -x "$scrapling_bin" ]; then
   step Scrapling
-  if capture uv tool install --exclude-newer "48 hours" -p 3.13 "scrapling[ai]"; then
+  if capture uv tool install --exclude-newer "4 hours" -p 3.13 "scrapling[ai]"; then
     scrapling_new=true
     record_change tool scrapling "installed with uv"
   else
-    failed "Scrapling install failed — run it later: uv tool install --exclude-newer '48 hours' -p 3.13 'scrapling[ai]'"
+    failed "Scrapling install failed — run it later: uv tool install --exclude-newer '4 hours' -p 3.13 'scrapling[ai]'"
   fi
 fi
 if $agents_on && [ -x "$scrapling_bin" ]; then
@@ -503,7 +503,7 @@ if $agents_on && [ -x "$scrapling_mcp_bin" ] && [ -x "$claude_bin" ] && command_
     register_mcp scrapling Scrapling -- "$scrapling_mcp_bin"
   else
     step_name=Scrapling
-    warning "scrapling-mcp can't start (installed without the ai extra?) — reinstall: uv tool install --force --exclude-newer '48 hours' -p 3.13 'scrapling[ai]'"
+    warning "scrapling-mcp can't start (installed without the ai extra?) — reinstall: uv tool install --force --exclude-newer '4 hours' -p 3.13 'scrapling[ai]'"
   fi
 fi
 
@@ -516,11 +516,11 @@ browser_use_bin="$HOME/.local/bin/browser-use"
 browser_use_new=false
 if $agents_on && command_exists uv && [ ! -x "$browser_use_bin" ]; then
   step 'Browser Use'
-  if capture uv tool install --exclude-newer "48 hours" -p 3.12 browser-use; then
+  if capture uv tool install --exclude-newer "4 hours" -p 3.12 browser-use; then
     browser_use_new=true
     record_change tool browser-use "installed with uv"
   else
-    failed "Browser Use install failed — run it later: uv tool install --exclude-newer '48 hours' -p 3.12 browser-use"
+    failed "Browser Use install failed — run it later: uv tool install --exclude-newer '4 hours' -p 3.12 browser-use"
   fi
 fi
 if $agents_on && [ -x "$browser_use_bin" ]; then
@@ -798,8 +798,8 @@ if command_exists npm; then
   # npm config set allow-file none
   # Do not allow installing packages from remote dependencies (URLs instead of npm registry)
   # npm config set allow-remote none
-  # Only install package versions published at least 48 hours ago (npm counts whole days)
-  npm config set min-release-age 2
+  # Only install package versions published at least 4 hours ago (npm counts in days)
+  npm config set min-release-age 0.1667
   # (Bun: the same rules live in tilde/.bunfig.toml)
 
   # Global npm CLIs (serverless, @antfu/ni) are `npm:` tools in the mise config,

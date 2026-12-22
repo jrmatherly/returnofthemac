@@ -239,12 +239,12 @@ The UI tests need Textual, so they run in the package's uv environment:
 uv run --project settings python settings/tests/test_tui.py
 ```
 
-`pnpm check` runs all of them. A core test is listed in `settings_tests` in `bin/lib/check`, and a Textual test goes in the uv block below it. A plan that adds registry entries asserts them in its own test file. After a dependency change, re-lock with `uv lock --project settings`: `[tool.uv] exclude-newer` in `pyproject.toml` holds a new release for 48 hours.
+`pnpm check` runs all of them. A core test is listed in `settings_tests` in `bin/lib/check`, and a Textual test goes in the uv block below it. A plan that adds registry entries asserts them in its own test file. After a dependency change, re-lock with `uv lock --project settings`: `[tool.uv] exclude-newer` in `pyproject.toml` holds a new release for 4 hours.
 
 ## Installing without the clone
 
 ```shell
-uv tool install --exclude-newer "48 hours" "git+https://github.com/jrmatherly/returnofthemac#subdirectory=settings"
+uv tool install --exclude-newer "4 hours" "git+https://github.com/jrmatherly/returnofthemac#subdirectory=settings"
 ```
 
 Use your fork's URL if you have one. The wheel carries its own copy of `registry.toml`.

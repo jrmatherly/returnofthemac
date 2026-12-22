@@ -358,7 +358,7 @@ check_true "changes: … and are not a notice" lacks '● mise +aspire'
 check_true "changes: … and are listed under Held in the summary" grep -Eq '^    aspire +13\.6\.3 until 2026-10-24 14:17 EDT$' <<< "$(sed -n '/^Held$/,$p' <<< "$screen")"
 check_true "changes: … without counting in the headline" lacks '^Done in .*held'
 check_true "changes: mise reinstall failure is a notice" has '^● mise +failed to reinstall pipx tools; the next sysup.s mise prune removes a version no config pins$'
-check_true "changes: uv failure names the command" has '^✖ uv +run: uv tool upgrade --all --exclude-newer "48 hours"$'
+check_true "changes: uv failure names the command" has '^✖ uv +run: uv tool upgrade --all --exclude-newer "4 hours"$'
 check_true "changes: uv failure output shown" has '^    error: network down$'
 check_true "changes: Claude Code failure names the command" has '^✖ Claude Code +run: claude update$'
 check_true "changes: Claude Code failure output shown" has '^    Error: update failed$'
@@ -368,7 +368,7 @@ check_true "changes: steps after the failure still run" has '^✔ Raycast +asked
 for section in Changed Notices Failed; do
   check_true "changes: summary has $section" has "^$section\$"
 done
-check_true "changes: summary lists the failure" has '^  ✖ uv +run: uv tool upgrade --all --exclude-newer "48 hours"$'
+check_true "changes: summary lists the failure" has '^  ✖ uv +run: uv tool upgrade --all --exclude-newer "4 hours"$'
 check_true "changes: restart action" has '^  › Run /reload-plugins in open Claude Code sessions to apply plugin updates$'
 check_true "changes: new terminal action" has '^  › Open a new terminal: dotfiles changed$'
 check_true "changes: action banner counts the items" has '^ ▶ ACTION NEEDED \([0-9]+ items\) $'

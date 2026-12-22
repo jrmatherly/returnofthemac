@@ -19,4 +19,4 @@ packages = ["src/dotfiles_settings"]
 "registry.toml" = "dotfiles_settings/registry.toml"
 
 [tool.uv]
-exclude-newer = "48 hours"
+exclude-newer = "4 hours"

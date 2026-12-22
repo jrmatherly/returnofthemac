@@ -4,7 +4,7 @@
 
 ## Summary
 
-- Installed as the mise npm tool `npm:rea-agents` (`tilde/.config/mise/config.toml`, `latest` with a 6 h release-age floor because REA ships several releases a day). `sysup` upgrades it with the other mise tools.
+- Installed as the mise npm tool `npm:rea-agents` (`tilde/.config/mise/config.toml`, `latest`). `sysup` upgrades it with the other mise tools.
 - Registered with Claude Code at user scope as the `rea` MCP server by `setup/misc.sh`. The registered command is `bin/rea-mcp`, a launcher that resolves `GHIDRA_INSTALL_DIR` and `JAVA_HOME` from `/opt/homebrew/opt/ghidra` at every start and execs `rea mcp`, so no versioned path is stored and a Ghidra upgrade that moves its JDK cannot strand the registration.
 - The `reverse-engineer-anything` skill (REA's own workflow instructions) is the copy bundled with the installed `rea-agents`, written by `rea setup --skill` into `~/.agents/skills` and `~/.claude/skills` by `setup/misc.sh` and refreshed by `sysup` after each REA upgrade, so it always describes the server that is running.
 - Permission rules for its 229 MCP tools (6.8.0) are in `agents/claude-settings.json`: static-analysis tools run without a prompt, tools that drive a live app, browser or process or write files ask first (details in [agents/README.md](../agents/README.md)).
