@@ -7,7 +7,7 @@
 
 [RectangleConfig.json](RectangleConfig.json) holds the full Rectangle configuration. Either:
 
-- Use the import button in the **Settings** tab of Rectangle's preferences window, or
+- Use the import button in the **App Settings** tab of Rectangle's preferences window, or
 - Copy it to `~/Library/Application Support/Rectangle/RectangleConfig.json` before launching Rectangle. It loads the file on launch, then renames it with a date/time stamp so it isn't read again.
 
 (Both methods per the [Rectangle README](https://github.com/rxhanson/Rectangle#import--export-json-config).)
@@ -18,4 +18,4 @@
 - `Left Half`: Cmd + Option + Left
 - `Right Half`: Cmd + Option + Right
 - `Center`: Cmd + Option + C
-- `Toggle Todo`: Ctrl + Option + B; `Reflow Todo`: Ctrl + Option + N (only active in Todo mode, which this config leaves off)
+- `Toggle Todo`: Ctrl + Option + B; `Reflow Todo`: Ctrl + Option + N (both inactive, because this config leaves the Todo feature off)
