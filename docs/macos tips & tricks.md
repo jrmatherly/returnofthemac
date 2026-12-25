@@ -28,7 +28,7 @@ Hold `Option` and click the Wi‑Fi icon in the menu bar to see your IP address 
 
 ## Tip #4
 
-Every so often, check your globally installed packages and uninstall what you don't use. The global CLIs this setup installs (serverless, `@antfu/ni`, CodeGraph, `tsc`) are mise `npm:` tools: list them with `mise ls`, and remove one by deleting its line from `tilde/.config/mise/config.toml`, then `mise uninstall npm:x`. Anything you `npm install -g` by hand belongs to the active Node version.
+Every so often, check your globally installed packages and uninstall what you don't use. The global CLIs this setup installs (serverless, `@antfu/ni`, CodeGraph, `tsc`) are mise `npm:` tools: list them with `mise ls`, and remove one by deleting its line from its module file in `tilde/.config/mise/conf.d/`, then `mise uninstall npm:x`. Anything you `npm install -g` by hand belongs to the active Node version.
 
 ```sh
 pnpm list --global --depth 0

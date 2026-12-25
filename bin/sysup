@@ -2,7 +2,7 @@
 #
 # Get macOS software updates, upgrade mise and the formulae and casks it installs, mise tools (pruning versions nothing uses) and uv tools, the Google Cloud CLI, the Iosevka Code font, dotfiles, Raycast, Claude Code and Amp; report a claude.ai sign-in about to end and agent skills that changed upstream, regenerate the SnippetsLab skill, sync OpenWork's plugin skills and MCP servers, record Claude Code plugins/settings/skills and rebuild their catalog.
 #
-# > Reads like a report: one status line per step and a summary at the end. Full tool output goes to `logs/sysup-<timestamp>.log` in the dotfiles repo, and to the screen only when a step changed something or failed.
+# > Reads like a report: one status line per step and a summary at the end. Full tool output goes to `logs/sysup-<timestamp>.log` in the dotfiles repo, and to the screen only when a step failed.
 # > A failed step never stops the run, and sysup exits 1 at the end when any step failed.
 # > A macOS update asks for your login password. Run `dotfiles-settings set updates.mac_password_op 'op://vault/item/password'` (a 1Password secret reference) to supply it with a fingerprint instead.
 #
@@ -142,7 +142,7 @@ capture() {
   return "$rc"
 }
 
-# The captured output, indented, for a step that changed something or failed
+# The captured output, indented, for a step that failed
 show() {
   clear_line
   [ -z "$out" ] || sed 's/^/    /' <<< "$out"

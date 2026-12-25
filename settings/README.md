@@ -16,7 +16,7 @@ dotfiles-settings set setup.skip_codegraph on
 dotfiles-settings reset setup.skip_codegraph
 ```
 
-`bin/dotfiles-settings` is the launcher on PATH. It runs `uv run --locked --project "$DOTFILES/settings"`, so it uses the code and lockfile of the copy it sits in, a clone or an installed copy, and in a clone an edit to `registry.toml` needs no reinstall. It runs from `$HOME`, because `uv` is often a mise shim, and a shim exits 1 in a folder that holds an untrusted `mise.toml`. `$DOTFILES` defaults to the copy the launcher sits in.
+`bin/dotfiles-settings` is the launcher on PATH. It runs `uv run --locked --project "$DOTFILES/settings"`, so in a clone an edit to `registry.toml` needs no reinstall. It runs from `$HOME`, because `uv` is often a mise shim, and a shim exits 1 in a folder that holds an untrusted `mise.toml`. `$DOTFILES` defaults to the copy the launcher sits in.
 
 ## Where a value comes from
 
@@ -48,7 +48,7 @@ The rows in the Modules section are the `module` kind, one switch per [module](.
 
 The rows in the Agents section are the `tool` kind, apart from `ui.claude_panel`, the two OpenWork rows (`agents.openwork_sync`, and `agents.openwork_org_url`, a `machine` setting) and the two prompts rows (`agents.prompts` and `agents.prompts_repo`), which are `env`. Each reads the tool's own file and writes through its CLI or one atomic edit of that file, so no value is copied: Hindsight's kill switch, survey and opt-in paths (`hindsight-memory`), the Claude Code default model (`~/.claude/settings.json`, with `agents/claude-settings.json` as the seed), one row per jstack role (`jstack-models.md`, a tracked file on a clone and your own seeded copy on an installed copy) and the read-only daemon and plugin stack rows. mise cannot hold these values, so a `set` or `reset` here also records the change in `tools.toml` in your own folder (`~/.config/rotm`), where sync carries it to your next Mac; a change made in the tool's file by another program is not recorded, and neither are the `machine`-scoped Hindsight opt-in paths. [`agents/README.md`](../agents/README.md) says what each change needs afterwards.
 
-The one row in the Dotfiles section, `dotfiles.links`, is the `dotfile` kind and is read-only. It shows how many entries of `tilde/.config/mise/conf.d/40-dotfiles.toml` `mise dotfiles status` reports as applied and names each one that is not, with its state and reason. `dotfiles-settings apply dotfile` runs `mise dotfiles apply --yes` and never passes `--force`. A real file or folder in a target's place stops it with exit 1 and the paths, and nothing is changed. It makes links and copies only: the git identity, the `cot` and `code` links and the Firefox hard links come from `setup/dotfiles-extras.sh`.
+The one row in the Dotfiles section, `dotfiles.links`, is the `dotfile` kind and is read-only. It shows how many declared dotfiles `mise dotfiles status` reports as applied and names each one that is not, with its state and reason. `dotfiles-settings apply dotfile` runs `mise dotfiles apply --yes` and never passes `--force`. A real file or folder in a target's place stops it with exit 1 and the paths, and nothing is changed. It makes links and copies only: the git identity, the `cot` and `code` links and the Firefox hard links come from `setup/dotfiles-extras.sh`.
 
 ## Commands and exit codes
 
@@ -64,7 +64,7 @@ The one row in the Dotfiles section, `dotfiles.links`, is the `dotfile` kind and
 | `sync on [--repo NAME]`, `sync off`, `sync now`, `sync status`, `sync apply` | What happened and what to run next, described in [Sync](#sync) | 0, 1 when a step stops it, 2 for an unknown action or a `--repo` that is not a repository name |
 | `tui` | Runs the terminal UI | 0 |
 
-In Claude Code, `set`, `reset` and `apply` ask first.
+In a Claude Code session in this repo, `set`, `reset` and `apply` ask first.
 
 Exit 1 is any other failure: mise missing or older than 2026.11.8, an override file that is not valid TOML, a file that cannot be read or is not UTF-8, a failed mise call. Every failure prints one `dotfiles-settings: <message>` line to stderr, with no traceback. `--section` matches the section name in any case. The `env` kind has nothing to apply.
 
@@ -157,7 +157,7 @@ Nothing records whether a setup run is still owed, so `status` does not say. The
 | `apply` | `rotm-modules sync`, then the recorded tool settings (`tools.toml`). It ends with a line when the module switches, `[bootstrap.packages]` or `disable_tools` changed since the last apply ("Run `rotm install`") and one when `[bootstrap.settings.macos.defaults]` changed ("Run `set-defaults`") | Use the network, install or remove a package, or write a macOS preference |
 | `off` | `mise dot origin --remove` | Delete the folder, its links, the local history or the repository |
 
-`on` and `now` stop before the first save, with exit 1, when the folder holds any file but those three (a Finder `.DS_Store` is deleted, not refused), when a key of `[env]` (each table of an `[[env]]` array) in its override file ends in `TOKEN`, `SECRET`, `PASSPHRASE`, `PASSWORD`, `API_KEY`, `ACCESS_KEY` or `CLIENT_KEY` in any case (`bin/claude-config`'s rule plus two suffixes), when `DOTFILES_MAC_PASSWORD_OP` holds a value that does not start with `op://`, or when it holds the key of a `machine`-scoped `env` setting, left there by a version from before scope existed. The repository keeps every saved file in its history for good, so the message names the file or key: move the file out, run `mise unset --override <key>` and keep the secret in `~/.zsh.local`, or run `rotm settings set <id> <value>`, which moves a machine setting to `config.local.toml`. A value an earlier sync already saved stays in that repository's history, and removing it from there is the repository owner's call.
+`on` and `now` stop before the first save, with exit 1, when the folder holds any file but those three and a profile's three (a Finder `.DS_Store` is deleted, not refused), when a key of `[env]` (each table of an `[[env]]` array) in its override file ends in `TOKEN`, `SECRET`, `PASSPHRASE`, `PASSWORD`, `API_KEY`, `ACCESS_KEY` or `CLIENT_KEY` in any case (`bin/claude-config`'s rule plus two suffixes), when `DOTFILES_MAC_PASSWORD_OP` holds a value that does not start with `op://`, or when it holds the key of a `machine`-scoped `env` setting, left there by a version from before scope existed. The repository keeps every saved file in its history for good, so the message names the file or key: move the file out, run `mise unset --override <key>` and keep the secret in `~/.zsh.local`, or run `rotm settings set <id> <value>`, which moves a machine setting to `config.local.toml`. A value an earlier sync already saved stays in that repository's history, and removing it from there is the repository owner's call.
 
 When this Mac and the repository changed the same file, mise pauses sync and overwrites neither. `on` and `now` exit 1 with `mise dot conflicts`'s listing and apply nothing. Decide each file with `mise dot pull --take-remote <file>` (the saved copy). To keep this Mac's, copy it aside first and back after, since `--keep-local` fails on a Mac whose first `sync on` met a different file. Then run `sync now`, which checks for a conflict before it saves: a save while that first conflict is held starts a history the origin refuses.
 
@@ -214,7 +214,7 @@ These five are optional:
 | `true_value` | `""` | What a `bool` stores for on. Required for a `bool` |
 | `choices` | `[]` | The allowed values. Required for an `enum` |
 | `default` | `""` | The fallback the consuming script applies itself. Nothing applies it for an `env` setting |
-| `widget` | `""` | `""`, `"lines"` or `"seats"`. The UI draws every setting by its `type` for now |
+| `widget` | `""` | `""`, `"lines"` or `"seats"`. Empty draws the setting by its `type` |
 | `scope` | `"user"` | `"user"` or `"machine"`. A `machine` setting describes one Mac and stays on it. For `env`, its value is kept in mise's `config.local.toml`, which mise never syncs, instead of the override file. A value the override file kept from before is read, and the next write moves it |
 
 The loader rejects a duplicate `id`, a missing or unknown field, a field of the wrong type, an unknown `kind`, `type`, `widget` or `scope`, an `access` other than `rw` or `ro`, an `env` key that is not a variable name, a `bool` with no `true_value`, an `enum` with no `choices`, and a `default` outside `choices`.

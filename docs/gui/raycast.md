@@ -6,7 +6,7 @@ Installed by mise from `tilde/.config/mise/conf.d/60-rotm-apps.toml` (`"brew-cas
 
 ## Setup
 
-- `set-defaults` (`20-macos.toml`) turns off macOS's Spotlight shortcuts, freeing ⌘Space. Raycast doesn't take it by itself
+- `set-defaults` (`setup/macos-extras.sh`, unless `macos.spotlight_hotkeys` is off) turns off macOS's Spotlight shortcuts, freeing ⌘Space. Raycast doesn't take it by itself
 - Raycast → **Settings (Cmd+,) → General → Raycast Hotkey:** click the field and press ⌘Space
 - **General → Open at Login:** keep it on
 - If ⌘Space still doesn't register, check **System Settings → Keyboard → Keyboard Shortcuts → Input Sources**, and the Siri shortcut in **System Settings → Siri**

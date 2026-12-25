@@ -92,7 +92,7 @@ These are safe to clear. Expect slower first runs afterwards.
 - **Apple and app data.** iCloud (`Mobile Documents`), `~/Library/Mail`, 1Password, keychains, SSH and GPG paths.
 - **Dotfolders.** `.codegraph/`, `.serena/`, `.claude/` and `private/` match no clean or purge target.
 - **Tools without an app bundle.** Serena, CodeGraph and REA are safe. The leftovers step only looks at reverse-DNS names (`com.*`, `org.*`, `net.*`, `io.*`) in `~/Library/Caches` and `~/Library/Logs` (`lib/clean/apps.sh`).
-- **tldr pages.** `tlrc` caches in `~/.tlrc` (`tilde/.tlrc.toml`), outside every target.
+- **tldr pages.** `tlrc` caches in `~/.cache/tlrc` (`tilde/.tlrc.toml`), outside every target.
 
 ### One side effect
 
@@ -121,8 +121,8 @@ A Mac installed before 2026-11-16 still has the two links into the copy, and mis
 
 How the file works:
 
-- Once it exists, it replaces Mole's 16 built-in optional patterns (`DEFAULT_WHITELIST_PATTERNS`, `lib/core/base.sh`).
-- Eleven hard-coded safety entries always merge back in (`SAFETY_WHITELIST_PATTERNS`, `lib/core/base.sh`): `FINDER_METADATA`, FontRegistry, Spotlight (two spellings), CloudKit, kitty, Poetry virtualenvs, R's `renv`, `pnpm/dlx`, `llama.cpp` and Buzz.
+- Once it exists, it replaces Mole's built-in optional patterns (`DEFAULT_WHITELIST_PATTERNS`, `lib/core/base.sh`).
+- The hard-coded safety entries always merge back in (`SAFETY_WHITELIST_PATTERNS`, `lib/core/base.sh`).
 - One absolute path or glob per line. `~`, `$HOME` and `${HOME}` are expanded. `#` starts a comment only at the start of a line.
 - `*` also matches `/`.
 - `mo purge` reads this file too (`bin/purge.sh`).

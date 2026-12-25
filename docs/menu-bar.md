@@ -1,6 +1,6 @@
 # Menu bar app: your setup without a terminal
 
-Return of the Mac is a menu bar app over the `rotm` command. It shows the state of your setup and changes it, and every action is one command that also works in a terminal. The app holds no settings logic of its own. Before it changes anything it shows the command it is about to run, and afterwards it shows what the command printed.
+Return of the Mac is a menu bar app over the `rotm` command. It shows the state of your setup and changes it, and every change to your setup is one command that also works in a terminal. The app holds no settings logic of its own. Before it changes anything it shows the command it is about to run, and afterwards it shows what the command printed.
 
 It needs macOS 14 or newer on Apple Silicon. It is the [`menubar` module](modules.md), which is on by default.
 
@@ -8,7 +8,7 @@ It needs macOS 14 or newer on Apple Silicon. It is the [`menubar` module](module
 
 The app has no Dock icon and no window until you ask for one. Its icon in the menu bar gains a dot when something waits for you: a sync conflict, changes that are not synced yet, a saved profile whose file is missing on this Mac, an update for your setup, or a newer version of the app.
 
-The menu, top to bottom. A line that ends in `…` asks before it runs anything, and the question names the command.
+The menu, top to bottom. A line that ends in `…` asks before it runs anything, and the question names the command (**Settings…** only opens the window).
 
 | Line | What it shows or runs |
 | --- | --- |

@@ -27,7 +27,7 @@ Use HTTPS. The plugin pulls in the background with every git prompt turned off, 
 git config --file ~/.gitconfig.local credential.https://github.com.helper '!gh auth git-credential'
 ```
 
-The plugin README suggests `gh auth setup-git`. Here that command writes the tracked `~/.gitconfig`, so use the line above instead.
+The plugin README suggests `gh auth setup-git`. In a clone that command writes the tracked `~/.gitconfig`, so use the line above instead.
 
 To check that git can read the repository without a prompt, run:
 
@@ -46,7 +46,7 @@ SSH works too. Each background pull then goes through the 1Password SSH agent, w
 1. Run `rotm settings set agents.prompts false`.
 2. Run `claude plugin uninstall prompts@jrmatherly-skills`.
 
-Setup never uninstalls the plugin. With the setting off, the setup step only says whether the plugin is installed. The uninstall also deletes the plugin's data folder, which holds the copy of your repository. Add `--keep-data` to keep it.
+Setup never uninstalls the plugin. The uninstall also deletes the plugin's data folder, which holds the copy of your repository. Add `--keep-data` to keep it.
 
 ## Where things live
 

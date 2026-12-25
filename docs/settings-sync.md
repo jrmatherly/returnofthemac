@@ -16,7 +16,7 @@ Each [profile](#profiles) adds up to three files of its own beside them, named a
 
 ## What is never saved
 
-- The four settings that describe one Mac: the computer name (`macos.computer_name`), the local hostname (`macos.local_hostname`), the Hindsight opt-in paths (`hindsight.paths`) and the Obsidian vault folder (`apps.obsidian_vault`).
+- The settings that describe one Mac: the computer name (`macos.computer_name`), the local hostname (`macos.local_hostname`), the Hindsight opt-in paths (`hindsight.paths`), the OpenWork organization URL (`agents.openwork_org_url`) and the Obsidian vault folder (`apps.obsidian_vault`).
 - Every `*.local.toml` file in mise's config dir, `config.local.toml` and `miserc.local.toml` among them. mise never syncs a file with that ending.
 - `~/.zsh.local`, `~/.gitconfig.local` and `~/.ssh`, the [per-Mac files](local-customizations.md).
 - A change that another program made to a tool's file. `tools.toml` records a setting when `rotm settings` sets or resets it. A role that `/jstack:setup-jstack` wrote, or an edit you made to `~/.claude/settings.json` by hand, stays on that Mac.
@@ -104,7 +104,7 @@ A profile is a named variant of your settings, such as `work` beside what you us
 rotm settings set --shared shell.editor vim
 ```
 
-When the profile has its own value for that setting, the profile's value stays in effect there and the command says so. `rotm settings reset <id>` removes the profile's value, and the shared one shows through. A second `reset` removes the shared value. The three settings that [describe one Mac](#what-is-never-saved) ignore profiles.
+When the profile has its own value for that setting, the profile's value stays in effect there and the command says so. `rotm settings reset <id>` removes the profile's value, and the shared one shows through. A second `reset` removes the shared value. The settings that [describe one Mac](#what-is-never-saved) ignore profiles.
 
 **Which Mac uses which profile.** Sync carries every profile to every Mac, and each Mac chooses for itself. A profile made on one Mac appears in `profile list` on the next after `rotm settings sync now`, and that Mac stays on `default` until you run `profile use` there.
 

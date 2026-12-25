@@ -4,10 +4,10 @@
 
 ## Summary
 
-- Installed as the mise npm tool `npm:rea-agents` (`tilde/.config/mise/config.toml`, `latest`). `sysup` upgrades it with the other mise tools.
+- Installed as the mise npm tool `npm:rea-agents` (`tilde/.config/mise/conf.d/60-rotm-agents.toml`, `latest`). `sysup` upgrades it with the other mise tools.
 - Registered with Claude Code at user scope as the `rea` MCP server by `setup/misc.sh`. The registered command is `bin/rea-mcp`, a launcher that resolves `GHIDRA_INSTALL_DIR` and `JAVA_HOME` from `/opt/homebrew/opt/ghidra` at every start and execs `rea mcp`, so no versioned path is stored and a Ghidra upgrade that moves its JDK cannot strand the registration.
 - The `reverse-engineer-anything` skill (REA's own workflow instructions) is the copy bundled with the installed `rea-agents`, written by `rea setup --skill` into `~/.agents/skills` and `~/.claude/skills` by `setup/misc.sh` and refreshed by `sysup` after each REA upgrade, so it always describes the server that is running.
-- Permission rules for its 229 MCP tools (6.8.0) are in `agents/claude-settings.json`: static-analysis tools run without a prompt, tools that drive a live app, browser or process or write files ask first (details in [agents/README.md](../agents/README.md)).
+- Permission rules for its MCP tools are in `agents/claude-settings.json`: static-analysis tools run without a prompt, tools that drive a live app, browser or process or write files ask first (details in [agents/README.md](../agents/README.md)).
 - Engines: Hopper (a `brew-cask:` package, free demo until licensed) works. Ghidra (a `brew:` package, 12.2) works through the launcher since REA 6.9.0, which accepts Ghidra 12.x from 12.1 up and finds the formula's native decompiler (measured 2026-11-17; 6.8.0 refused 12.2).
 
 ## Commands
@@ -20,7 +20,7 @@
 | `rea capabilities --json` | Every provider, its operations and their side effects (the source of the permission rules) |
 | `rea analyze {{path}} [--provider hopper\|ghidra]` | Overview of an app or binary |
 | `rea decompile {{path}} ...` | One function as pseudo-code |
-| `rea --help`, `rea {{command}} --help` | The full command list (175 commands in 6.8.0) and each command's options |
+| `rea --help`, `rea {{command}} --help` | The full command list and each command's options |
 | `claude mcp get rea` | What Claude Code has registered; "Connected" means the server process starts, not that an engine works |
 
 ## How Claude Code reaches it
