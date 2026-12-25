@@ -17,7 +17,7 @@
 # Its dmg carries a licence agreement: mise installs it from a terminal and fails without one (CI, an agent shell)
 "brew-cask:royal-tsx" = "latest" # Remote connection manager (RDP/SSH/VNC)
 "brew-cask:syntax-highlight" = "latest" # Quick Look previews with syntax highlighting (theme in syntax-highlight/)
-"brew-cask:terax" = "latest" # Terminal-first AI workspace (terax.app); its language servers: see tilde/.config/mise/config.toml
+"brew-cask:terax" = "latest" # Terminal-first AI workspace (terax.app); its language servers are under [tools] below
 "brew-cask:utm" = "latest" # QEMU-based virtual machines
 "brew-cask:vorssaint" = "latest" # Menu bar toolkit (keep-awake, system monitor, volume mixer); auto-updates itself
 "brew-cask:warp" = "latest" # Agentic terminal

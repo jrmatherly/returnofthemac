@@ -43,7 +43,7 @@ Built-in providers that need no engine work today: native macOS inspection (Mach
 
 ## When something changes
 
-- After `sysup` upgrades REA, re-run the MCP inspector command in [agents/README.md](../agents/README.md) and compare the tool list with the permission rules: a new tool arrives with no rule.
+- After an upgrade, `sysup`'s `REA tools` notice names each new tool that no permission rule matches. What to do about one is in [agents/README.md](../agents/README.md).
 - After a Ghidra upgrade, nothing to do for the JDK. `rea-mcp --print-env` shows the new `openjdk@N`. If a Ghidra release moves past what REA accepts, the `version` check in `rea doctor --provider ghidra` says so (today: "12.2; compatible 12.x (>=12.1) release").
 - If the dotfiles clone moves, re-run `./setup.sh` (or `setup/misc.sh`; `rotm install` on an installed copy): the registration holds the launcher's absolute path and `register_mcp` warns about the old one.
 - Hopper: licence it in the app; REA notices on the next `doctor`.

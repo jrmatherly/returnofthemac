@@ -573,8 +573,9 @@ check_true "jstack roles: a role the repo's copy lacks is one notice naming it" 
 # REA tools an upgrade adds: only a new one that no permission rule matches is
 # news. goto_address has no rule on purpose and was there before
 rm -rf "$DOTFILES/logs"
-mkdir -p "$DOTFILES/agents"
-echo '{"permissions":{"allow":["mcp__rea__inspect_*"],"ask":["mcp__rea__start_adb_app"]}}' > "$DOTFILES/agents/claude-settings.json"
+# The retire stub would empty the settings
+rm -f "$STATE/settings"
+echo '{"permissions":{"allow":["mcp__rea__inspect_*"],"ask":["mcp__rea__start_adb_app"]}}' > "$CLAUDE_CONFIG_DIR/settings.json"
 for v in old new; do mkdir -p "$STATE/rea-$v/node_modules/rea-agents/dist"; done
 echo '{"tools":[{"name":"goto_address"},{"name":"inspect_a"}]}' > "$STATE/rea-old/node_modules/rea-agents/dist/mcp-catalog.json"
 echo '{"tools":[{"name":"goto_address"},{"name":"inspect_a"},{"name":"inspect_b"},{"name":"start_adb_app"},{"name":"start_adb_app_x"}]}' > "$STATE/rea-new/node_modules/rea-agents/dist/mcp-catalog.json"
@@ -584,7 +585,38 @@ check_true "REA tools: no upgrade, no notice" lacks 'REA tools'
 touch "$STATE/rea-upgrade"
 run
 check_true "REA tools: a new tool no rule matches is one notice naming only it" has '^● REA tools +1 new tool with no permission rule: start_adb_app_x; '
-rm -rf "$STATE/rea-upgrade" "$STATE/rea-tools" "$DOTFILES/agents/claude-settings.json"
+run
+check_true "REA tools: a tool already named is not named again" lacks 'REA tools'
+# The list last checked is kept, so an upgrade made outside sysup counts too
+printf 'goto_address\ninspect_a\n' > "$HOME/.cache/dotfiles/rea-tools"
+rm "$STATE/rea-upgrade"
+run
+check_true "REA tools: a tool from a mise upgrade run by hand is named" has '^● REA tools +1 new tool with no permission rule: start_adb_app_x; '
+echo '{}' > "$STATE/rea-new/node_modules/rea-agents/dist/mcp-catalog.json"
+run
+check_true "REA tools: a catalog sysup can't read is a notice" has "^● REA tools +couldn't read the tool list"
+check_true "REA tools: a catalog sysup can't read keeps the last list" grep -qx start_adb_app_x "$HOME/.cache/dotfiles/rea-tools"
+rm "$HOME/.cache/dotfiles/rea-tools"
+run
+check_true "REA tools: unreadable with no saved list, the run still ends" has '^Done in '
+echo "$STATE/rea-none" > "$STATE/rea-tools"
+echo '{"tools":[{"name":"start_adb_app_x"}]}' > "$STATE/rea-new/node_modules/rea-agents/dist/mcp-catalog.json"
+touch "$STATE/rea-upgrade"
+run
+check_true "REA tools: a first list read after the upgrade is saved, not reported" lacks 'REA tools'
+check_true "REA tools: a first list read after the upgrade is saved" grep -qx start_adb_app_x "$HOME/.cache/dotfiles/rea-tools"
+rm "$STATE/rea-upgrade"
+echo '{"tools":[]}' > "$STATE/rea-new/node_modules/rea-agents/dist/mcp-catalog.json"
+run
+check_true "REA tools: an empty catalog is a notice too" has "^● REA tools +couldn't read the tool list"
+rm "$HOME/.cache/dotfiles/rea-tools"
+echo "$STATE/rea-old" > "$STATE/rea-tools"
+mv "$HOME/.cache/dotfiles" "$HOME/.cache/dotfiles.aside" && : > "$HOME/.cache/dotfiles"
+run
+check_true "REA tools: a list that can't be saved doesn't stop the run" has '^Done in '
+rm "$HOME/.cache/dotfiles" && mv "$HOME/.cache/dotfiles.aside" "$HOME/.cache/dotfiles"
+rm -rf "$STATE/rea-tools" "$CLAUDE_CONFIG_DIR/settings.json"
+touch "$STATE/settings"
 rm -rf "$DOTFILES/tilde" "$CLAUDE_CONFIG_DIR/rules"
 
 # An installed copy: mise's checkout is this repo

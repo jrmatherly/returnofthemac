@@ -523,13 +523,18 @@ else
   fi
 fi
 
-# The tool names of the installed REA server, one per line; nothing without REA
+# The tool names of the installed REA server, one per line; fails without any
 rea_tools() {
-  local dir
-  dir=$(mise where npm:rea-agents 2> /dev/null) || return 0
-  jq -r '.tools[].name' "$dir/node_modules/rea-agents/dist/mcp-catalog.json" 2> /dev/null | sort -u || true
+  jq -r '.tools | if length > 0 then .[].name else error("empty") end' "$(mise where npm:rea-agents)/node_modules/rea-agents/dist/mcp-catalog.json" 2> /dev/null
 }
-rea_before=$(rea_tools)
+# The list the REA tools step below last checked. The first run starts it here,
+# before an upgrade can add to it
+rea_seen="$HOME/.cache/dotfiles/rea-tools"
+# A list that can't be saved only repeats a notice, so it never stops the run
+rea_save() { { mkdir -p "${rea_seen%/*}" && printf '%s\n' "$rea_now" > "$rea_seen"; } 2> /dev/null || true; }
+if [ ! -s "$rea_seen" ] && rea_now=$(rea_tools 2> /dev/null); then
+  rea_save
+fi
 
 step mise
 if capture env MISE_LOG_LEVEL=warn mise upgrade; then
@@ -562,16 +567,24 @@ fi
 
 # A tool a REA upgrade adds arrives with no permission rule, so auto mode may run
 # it unasked. Only new ones: many older tools have no rule on purpose
-if [ -n "$rea_before" ]; then
-  rea_new=$(comm -13 <(printf '%s\n' "$rea_before") <(rea_tools))
-  # A settings file jq can't read leaves every new tool in the notice
-  rea_norule=$(jq -r --arg new "$rea_new" '
-    [.permissions[] | arrays[] | select(startswith("mcp__rea__")) | "^" + gsub("\\*"; ".*") + "$"] as $rules
-    | $new | split("\n")[] | select(. != "" and ("mcp__rea__" + . | [test($rules[])] | any | not))' \
-    "$DOTFILES/agents/claude-settings.json" 2> /dev/null) || rea_norule=$rea_new
-  if [ -n "$rea_norule" ]; then
+if mise where npm:rea-agents > /dev/null 2>&1; then
+  if ! rea_now=$(rea_tools); then
     step "REA tools"
-    status notice "REA tools" "$(plural "$(wc -l <<< "$rea_norule" | tr -d ' ')" "new tool") with no permission rule: $(list <<< "$rea_norule"); add an ask rule for one that acts outside the session (agents/README.md)"
+    status notice "REA tools" "couldn't read the tool list (dist/mcp-catalog.json), so new tools go unnoticed; see agents/README.md"
+  else
+    # No list yet (its catalog could not be read before): nothing to compare
+    rea_new=$(grep -vxFf "$rea_seen" <<< "$rea_now" 2> /dev/null || true)
+    # The live settings, since a rule sysup pulled does nothing until a restore. A
+    # file jq can't read leaves every new tool in the notice
+    rea_norule=$(jq -r --arg new "$rea_new" '
+      [.permissions[] | arrays[] | select(startswith("mcp__rea__")) | "^" + gsub("\\*"; ".*") + "$"] as $rules
+      | $new | split("\n")[] | select(. != "" and ("mcp__rea__" + . | [test($rules[])] | any | not))' \
+      "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json" 2> /dev/null) || rea_norule=$rea_new
+    if [ -n "$rea_norule" ]; then
+      step "REA tools"
+      status notice "REA tools" "$(plural "$(wc -l <<< "$rea_norule" | tr -d ' ')" "new tool") with no permission rule: $(list <<< "$rea_norule"); add an ask rule for one that acts outside the session (agents/README.md)"
+    fi
+    rea_save
   fi
 fi
 
