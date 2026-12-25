@@ -111,6 +111,8 @@
       "mcp__plugin_supabase_supabase__update_storage_config",
       "mcp__rea__act_on_build_computer",
       "mcp__rea__capture_*",
+      "mcp__rea__check_build_task",
+      "mcp__rea__close_build_computer",
       "mcp__rea__close_frida_session",
       "mcp__rea__close_gdb_session",
       "mcp__rea__close_rizin_debug_session",
