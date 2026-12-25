@@ -523,6 +523,14 @@ else
   fi
 fi
 
+# The tool names of the installed REA server, one per line; nothing without REA
+rea_tools() {
+  local dir
+  dir=$(mise where npm:rea-agents 2> /dev/null) || return 0
+  jq -r '.tools[].name' "$dir/node_modules/rea-agents/dist/mcp-catalog.json" 2> /dev/null | sort -u || true
+}
+rea_before=$(rea_tools)
+
 step mise
 if capture env MISE_LOG_LEVEL=warn mise upgrade; then
   # mise prints "Upgraded N tools:" then one "  <tool> <old> → <new>" line per
@@ -550,6 +558,21 @@ done < <(sed -nE 's/.*WARN +(failed to [^:]*):.*/\1/p' <<< "$out" | sort -u)
 if ts_dir="$(mise where npm:typescript 2> /dev/null)"; then
   mkdir -p "$mise_dir/node_modules"
   ln -sfn "$ts_dir/node_modules/typescript" "$mise_dir/node_modules/typescript"
+fi
+
+# A tool a REA upgrade adds arrives with no permission rule, so auto mode may run
+# it unasked. Only new ones: many older tools have no rule on purpose
+if [ -n "$rea_before" ]; then
+  rea_new=$(comm -13 <(printf '%s\n' "$rea_before") <(rea_tools))
+  # A settings file jq can't read leaves every new tool in the notice
+  rea_norule=$(jq -r --arg new "$rea_new" '
+    [.permissions[] | arrays[] | select(startswith("mcp__rea__")) | "^" + gsub("\\*"; ".*") + "$"] as $rules
+    | $new | split("\n")[] | select(. != "" and ("mcp__rea__" + . | [test($rules[])] | any | not))' \
+    "$DOTFILES/agents/claude-settings.json" 2> /dev/null) || rea_norule=$rea_new
+  if [ -n "$rea_norule" ]; then
+    step "REA tools"
+    status notice "REA tools" "$(plural "$(wc -l <<< "$rea_norule" | tr -d ' ')" "new tool") with no permission rule: $(list <<< "$rea_norule"); add an ask rule for one that acts outside the session (agents/README.md)"
+  fi
 fi
 
 # Rust toolchain (rustup itself is a brew: package mise upgrades above). Per

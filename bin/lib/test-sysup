@@ -105,7 +105,9 @@ JSON
     else echo "{}"; fi ;;
   prune) case "$*" in *--yes*) ;; *) echo "mise ERROR mise prune requires confirmation but there was nobody to ask"; exit 1 ;; esac
     [ -e "$STATE/prune-fails" ] && { echo "mise ERROR uninstall failed"; exit 1; }; rm -rf "$STATE/installs" "$STATE/prune" ;;
+  where) [ -e "$STATE/rea-tools" ] && [ "$2" = npm:rea-agents ] && cat "$STATE/rea-tools" ;;
   upgrade) pwd -P > "$STATE/mise-pwd"
+    [ ! -e "$STATE/rea-upgrade" ] || echo "$STATE/rea-new" > "$STATE/rea-tools"
     if [ -e "$STATE/mise" ]; then
       printf "Upgraded 3 tools:\n  node 24.1.0 → 24.1.1\n  github:microsoft/aspire 13.6.1 → 13.6.2\n  npm:tsc 5.8.0 → 5.8.1\n  npm:tsc 6.0.0 → 6.0.1\n"
       echo "mise WARN  newer github:microsoft/aspire release 13.6.3 (released 2026-10-23, eligible 2026-10-24 14:17 EDT) ignored by minimum_release_age (24h); latest eligible release is 13.6.2"
@@ -567,6 +569,22 @@ check_true "jstack roles: a changed model or effort, or a comment with a colon, 
 printf 'feature, refactoring: opus medium\nbug-fix: opus medium\n' >> "$CLAUDE_CONFIG_DIR/rules/jstack-models.md"
 run
 check_true "jstack roles: a role the repo's copy lacks is one notice naming it" has "^● jstack roles +the live jstack-models\.md sets roles the repo's copy lacks: \"feature, refactoring\";"
+
+# REA tools an upgrade adds: only a new one that no permission rule matches is
+# news. goto_address has no rule on purpose and was there before
+rm -rf "$DOTFILES/logs"
+mkdir -p "$DOTFILES/agents"
+echo '{"permissions":{"allow":["mcp__rea__inspect_*"],"ask":["mcp__rea__start_adb_app"]}}' > "$DOTFILES/agents/claude-settings.json"
+for v in old new; do mkdir -p "$STATE/rea-$v/node_modules/rea-agents/dist"; done
+echo '{"tools":[{"name":"goto_address"},{"name":"inspect_a"}]}' > "$STATE/rea-old/node_modules/rea-agents/dist/mcp-catalog.json"
+echo '{"tools":[{"name":"goto_address"},{"name":"inspect_a"},{"name":"inspect_b"},{"name":"start_adb_app"},{"name":"start_adb_app_x"}]}' > "$STATE/rea-new/node_modules/rea-agents/dist/mcp-catalog.json"
+echo "$STATE/rea-old" > "$STATE/rea-tools"
+run
+check_true "REA tools: no upgrade, no notice" lacks 'REA tools'
+touch "$STATE/rea-upgrade"
+run
+check_true "REA tools: a new tool no rule matches is one notice naming only it" has '^● REA tools +1 new tool with no permission rule: start_adb_app_x; '
+rm -rf "$STATE/rea-upgrade" "$STATE/rea-tools" "$DOTFILES/agents/claude-settings.json"
 rm -rf "$DOTFILES/tilde" "$CLAUDE_CONFIG_DIR/rules"
 
 # An installed copy: mise's checkout is this repo
