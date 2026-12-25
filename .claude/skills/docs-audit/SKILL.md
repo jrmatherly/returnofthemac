@@ -1,22 +1,27 @@
 ---
 name: docs-audit
-description: Audit this repo's Markdown docs and agent instructions against the scripts, configs, installed tools and vendor docs they describe, and report mismatches (never edits). Use after changing setup scripts, the package list, mise config or bin/ scripts, or before a docs pass.
-argument-hint: '[doc path or directory; default: all docs]'
-context: fork
-agent: docs-auditor
-background: false
+description: Audit this repo's Markdown docs, agent instructions and project memory files against the scripts, configs, installed tools and vendor docs they describe, one area per pass, and report mismatches (never edits). Use after changing setup scripts, the package list, mise config or bin/ scripts, or before a docs pass.
+argument-hint: '[area name, doc path or directory; default: every area]'
 ---
 
-Audit these docs: $ARGUMENTS
+Requested: $ARGUMENTS
 
-If no path was given, audit:
+One pass is one `docs-auditor` agent on one area, because a single agent given every doc skipped several. For an area name, run that area. For a path, run one pass on that path. With no argument, run every area, one agent each, in parallel.
 
-- `README.md`, `setup/README.md`, `agents/README.md`, `tilde/README.md`, every other `*/README.md` outside `node_modules/` and `obsidian/.obsidian/plugins/`
-- `docs/**/*.md` except `docs/superpowers/` (plans and specs argue from a point in time; they are not documentation of the current tree)
-- the agent instructions: every `CLAUDE.md`, `agents/instructions.md`, `.claude/rules/*.md`, `tilde/.claude/rules/*.md`, `.claude/skills/*/SKILL.md`, `.claude/agents/*.md` and `.serena/memories/*.md`
+| Area | Files |
+| --- | --- |
+| `setup` | `setup/README.md` |
+| `guides` | `README.md`, `docs/README.md`, `docs/installation.md`, `docs/updating.md`, `docs/modules.md`, `docs/forking.md`, `docs/local-customizations.md`, `docs/settings-sync.md`, `docs/menu-bar.md` |
+| `tools` | every other `docs/*.md` |
+| `gui` | `docs/gui/*.md` |
+| `readmes` | every other `*/README.md` |
+| `instructions` | every `CLAUDE.md`, `agents/instructions.md`, `.claude/rules/*.md`, `tilde/.claude/rules/*.md`, `.claude/skills/*/SKILL.md`, `tilde/.claude/skills/*/SKILL.md`, `.claude/agents/*.md`, `.serena/memories/*.md` |
+| `memory` | every `*.md` in this project's auto-memory directory, the absolute path your system prompt gives. Skip the area and say so when there is none |
 
-Every claim gets a verdict. A claim about the repo is checked against the file. A claim about this machine (an installed version, a count of commands or tools, a catalog size, a daemon's state, a file outside the repo) is checked by running the read-only command that reads it. A claim about a vendor (a GUI app's shortcuts, Renovate's behaviour, a Homebrew formula's caveats) is checked against the vendor's documentation with WebFetch. A claim is "Unverifiable" only when none of the three can settle it, and then the report names what would.
+Never in scope: `docs/superpowers/` (plans and specs argue from a point in time), `node_modules/` and `obsidian/.obsidian/plugins/`.
 
-Recently changed files, to check first:
-
-!`git log --since=14.days --name-only --format= | grep . | sort -u | head -80 || true`
+1. List each area's files with `git ls-files` (`ls` for `memory`), so a new page is never missed.
+2. Start the agents. Each prompt holds only its area's name and its full file list.
+3. Compare each report's `Audited` list with the list you sent. Send a file that is missing to a new agent.
+4. Check each finding at the source it cites and drop the ones that don't hold.
+5. Report one table per area, the unverifiable claims, and any area that didn't run. Edit nothing. Memory findings stay in the conversation: those files are private and this repo is public.
