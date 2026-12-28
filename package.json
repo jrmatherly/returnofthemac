@@ -21,6 +21,6 @@
   "devDependencies": {
     "@ampcode/plugin": "0.0.0-20261205001145-g8fbc69b",
     "prettier": "^3.9.9",
-    "prettier-plugin-sh": "^0.20.0"
+    "prettier-plugin-sh": "^0.21.0"
   }
 }
