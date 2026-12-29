@@ -190,8 +190,8 @@ importers:
         version: 0.6.0
     devDependencies:
       '@ampcode/plugin':
-        specifier: 0.0.0-20261205001145-g8fbc69b
-        version: 0.0.0-20261205001145-g8fbc69b
+        specifier: 0.0.0-20261228001217-g12f8e35
+        version: 0.0.0-20261228001217-g12f8e35
       prettier:
         specifier: ^3.9.9
         version: 3.10.3
@@ -201,8 +201,8 @@ importers:
 
 packages:
 
-  '@ampcode/plugin@0.0.0-20261205001145-g8fbc69b':
-    resolution: {integrity: sha512-UgmdtxjdV6lBrzDNnJDBiY9s7gul4pi5kozD+hNpuSyR7P6e7bcakDzzgntaKXLwkvxOHme8imj5PuygehihoA==}
+  '@ampcode/plugin@0.0.0-20261228001217-g12f8e35':
+    resolution: {integrity: sha512-fLqWKeJ0dUkP4O2pyUxosTAigVfGXQRu7sVSMUYExNqaiHnaSxpA95UXz2AU1PBNanj+P9HGmrFtpGB2VVqyXA==}
 
   '@emnapi/runtime@1.11.3':
     resolution: {integrity: sha512-Xz4Tpyki7XyrpbUK1jR1AhdAdaXyhhY4lZ3neLodmhpuWfy2PAQN5B46sAiU4liOXGLkHypn/qU+jvfWSCYYLA==}
@@ -509,7 +509,7 @@ packages:
 
 snapshots:
 
-  '@ampcode/plugin@0.0.0-20261205001145-g8fbc69b': {}
+  '@ampcode/plugin@0.0.0-20261228001217-g12f8e35': {}
 
   '@emnapi/runtime@1.11.3':
     dependencies:
