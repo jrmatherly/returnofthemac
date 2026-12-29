@@ -22,7 +22,6 @@ plugin azure@claude-plugins-official
 plugin career-ops@career-ops disabled
 plugin chrome-devtools-mcp@claude-plugins-official
 plugin claude-code-setup@claude-plugins-official
-plugin claude-docs@claude-code-docs
 plugin claude-md-management@claude-plugins-official
 plugin claude-security@claude-plugins-official
 plugin cloudflare@claude-plugins-official
@@ -45,6 +44,7 @@ plugin jstack@jrmatherly-skills
 plugin jtbd-base@jtbd-base
 plugin langfuse-observability@claude-plugins-official
 plugin langfuse@claude-plugins-official
+plugin live-docs@claude-code-docs
 plugin logfire@claude-plugins-official
 plugin lua-lsp@claude-plugins-official
 plugin mcp-server-dev@claude-plugins-official

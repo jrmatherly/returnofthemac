@@ -398,8 +398,8 @@ items = ["session-report:session-report", "skills:opportunity-scan", "skills:abl
 [[group]]
 title = "Look up documentation"
 guide = "Claude/Claude Code: claude-docs or the claude-code-guide agent; Claude API code: claude-api. Microsoft/Azure: microsoft-docs. Library-specific docs MCPs: astro-docs, better-auth, cloudflare, workos. Talos/Omni: siderolabs-docs plus the siderolabs skill."
-items = ["claude-docs:claude-docs", "claude-code-guide", "claude-api", "microsoft-docs:microsoft-docs", "microsoft-docs:microsoft-code-reference", "microsoft-learn", "astro-docs", "better-auth", "siderolabs-docs", "siderolabs", "cloudflare", "workos:workos", "modern-web-guidance:modern-web-guidance", "hindsight-docs", "hindsight-architect"]
-plugins = ["claude-docs"]
+items = ["live-docs:claude-docs", "claude-code-guide", "claude-api", "microsoft-docs:microsoft-docs", "microsoft-docs:microsoft-code-reference", "microsoft-learn", "astro-docs", "better-auth", "siderolabs-docs", "siderolabs", "cloudflare", "workos:workos", "modern-web-guidance:modern-web-guidance", "hindsight-docs", "hindsight-architect"]
+plugins = ["live-docs"]
 
 [[group]]
 title = "Observability and tracing"
